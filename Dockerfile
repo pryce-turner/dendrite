@@ -23,8 +23,10 @@ ENV NODE_ENV=production \
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
-COPY --from=builder --chown=node:node /app/feed.config.json ./feed.config.json
-COPY --from=builder --chown=node:node /app/vault ./vault
+# The live vault and feed.config.json are gitignored, so a fresh clone has
+# neither. The vault comes from the bind mount via KNOWLEDGE_VAULT_PATH; the
+# baked config is only a fallback for when the mount has no config yet.
+COPY --from=builder --chown=node:node /app/feed.config.example.json ./feed.config.json
 RUN mkdir -p /app/data && chown -R node:node /app/data
 USER node
 EXPOSE 3000

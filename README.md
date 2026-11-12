@@ -86,6 +86,15 @@ mount is RW because state lives in the same tree. Set `PUID`/`PGID` if the host
 owner is not `568:568`. If the project lives elsewhere, change the single mount
 path in `docker-compose.yml`.
 
+Your vault and `feed.config.json` are not part of the image — the mount supplies
+them. Without a config in the mount the app falls back to `DEFAULT_CONFIG` and
+serves no domains until you pick some in Settings; without a vault it reports
+`errors` from `/api/health`. Create the config from the committed example first:
+
+```bash
+cp feed.config.example.json feed.config.json
+```
+
 ## Vault format
 
 The full, agent-oriented specification is in
