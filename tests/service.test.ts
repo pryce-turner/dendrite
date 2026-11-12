@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answerQuiz, completeQuiz, getFeedPage, markSeen, startQuiz } from "../lib/service";
+import { answerQuiz, completeQuiz, createInterest, deleteInterest, getFeedPage, listInterests, markSeen, sendInterests, startQuiz } from "../lib/service";
 import { resetStoreForTests } from "../lib/store";
 import { invalidateVaultCache, loadVault } from "../lib/vault";
 
@@ -74,6 +74,34 @@ afterEach(() => {
   invalidateVaultCache();
 });
 
+
+describe("interests handoff", () => {
+  it("saves highlights and cards, then writes a handoff digest", async () => {
+    const root = setupVault(1);
+    const created = await createInterest({ kind: "highlight", noteId: "note-0", text: "Entropy is spread, not disorder." });
+    expect(created.stats.unsentInterests).toBe(1);
+    expect(created.item.noteTitle).toBe("Test note 0");
+
+    await createInterest({ kind: "card", noteId: "note-0", title: "Entropy and markets", text: "Explore the analogy more carefully." });
+    expect(listInterests().items).toHaveLength(2);
+
+    const sent = await sendInterests();
+    expect(sent.count).toBe(2);
+    expect(sent.stats.unsentInterests).toBe(0);
+    const file = path.join(root, "data", sent.file);
+    expect(fs.existsSync(file)).toBe(true);
+    const digest = fs.readFileSync(file, "utf8");
+    expect(digest).toContain("Entropy is spread, not disorder.");
+    expect(digest).toContain("Entropy and markets");
+    expect(digest).toContain("note-0");
+
+    expect(listInterests().unsent).toBe(0);
+    const removed = await deleteInterest(created.item.id);
+    expect(removed.stats.unsentInterests).toBe(0);
+    expect(listInterests().items).toHaveLength(1);
+  });
+});
+
 describe("vault reloading", () => {
   it("picks up new notes without a restart", () => {
     const root = setupVault(1);
@@ -84,6 +112,54 @@ describe("vault reloading", () => {
 });
 
 describe("feed service", () => {
+  it("blocks new posts when no idea has been opened for a checkpoint", async () => {
+    setupVault();
+    const first = await getFeedPage(8);
+    expect(first.locked).toBe(true);
+    expect(first.items.filter((item) => item.type === "idea")).toHaveLength(5);
+    const gate = first.items.find((item) => item.type === "quiz");
+    if (!gate || gate.type !== "quiz") throw new Error("expected a gate");
+    expect(gate.quiz).toBeNull();
+    expect(gate.questionCount).toBe(0);
+
+    resetStoreForTests();
+    const refreshed = await getFeedPage(8);
+    expect(refreshed.locked).toBe(true);
+    expect(refreshed.items.map((item) => item.type)).toEqual(["quiz"]);
+
+    await expect(startQuiz()).rejects.toMatchObject({ status: 409 });
+
+    await markSeen("note-0");
+    const started = await startQuiz();
+    expect(started.quiz.total).toBe(3);
+
+    for (let index = 0; index < started.quiz.total; index++) {
+      await answerQuiz({ quizId: started.quiz.id, questionIndex: index, selectedIndex: 0, elapsedMs: 1200 });
+    }
+    await completeQuiz({ quizId: started.quiz.id });
+    const resumed = await getFeedPage(8);
+    expect(resumed.locked).toBe(false);
+  });
+
+  it("recovers when the cursor is at the end but unseen ideas remain", async () => {
+    const root = setupVault(9);
+    await markSeen("note-0");
+    await getFeedPage(8);
+    const statePath = path.join(root, "data", "state.json");
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8")) as {
+      feed: { cursor: number; order: string[]; servedSinceQuiz: number };
+      quiz: { pending: unknown };
+    };
+    state.feed.cursor = state.feed.order.length;
+    state.feed.servedSinceQuiz = 0;
+    state.quiz.pending = null;
+    fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+    resetStoreForTests();
+
+    const recovered = await getFeedPage(8);
+    expect(recovered.items.filter((item) => item.type === "idea").length).toBeGreaterThan(0);
+  });
+
   it("gates, persists across refresh, and resumes after completion", async () => {
     const root = setupVault();
     await markSeen("note-0");

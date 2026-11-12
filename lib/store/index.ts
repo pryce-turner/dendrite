@@ -16,6 +16,7 @@ export function emptyState(config: AppConfig, now = new Date()): AppState {
     seen: {},
     cards: {},
     reviews: [],
+    interests: [],
     quiz: { pending: null },
     feed: {
       order: [],
@@ -48,6 +49,7 @@ function normalizeState(parsed: Partial<AppState>, config: AppConfig): AppState 
     seen: parsed.seen ?? {},
     cards: parsed.cards ?? {},
     reviews: parsed.reviews ?? [],
+    interests: parsed.interests ?? [],
     quiz: { pending: parsed.quiz?.pending ?? null },
     feed: { ...base.feed, ...(parsed.feed ?? {}) },
     streak: {

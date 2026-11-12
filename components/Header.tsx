@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import type { Stats } from "@/lib/types";
-import { BoltIcon, FlameIcon, GraphIcon, SettingsIcon } from "./icons";
+import { BoltIcon, FlameIcon, GraphIcon, InboxIcon, SettingsIcon } from "./icons";
 
 interface HeaderProps {
   stats: Stats | null;
   onOpenSettings: () => void;
+  onOpenInterests: () => void;
 }
 
-export default function Header({ stats, onOpenSettings }: HeaderProps) {
+export default function Header({ stats, onOpenSettings, onOpenInterests }: HeaderProps) {
   const progress = stats && stats.xpForNextLevel > 0 ? Math.min(100, Math.round((stats.xpIntoLevel / stats.xpForNextLevel) * 100)) : 0;
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[rgba(247,244,238,0.82)] backdrop-blur-xl">
@@ -36,6 +37,20 @@ export default function Header({ stats, onOpenSettings }: HeaderProps) {
             </span>
             <span className="hidden text-[11px] font-medium text-stone-500 sm:inline">Lv {stats?.level ?? 1}</span>
           </div>
+          <button
+            type="button"
+            onClick={onOpenInterests}
+            className="relative grid h-8 w-8 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800"
+            aria-label="Open interest inbox"
+            title="Interest inbox"
+          >
+            <InboxIcon className="h-4 w-4" />
+            {(stats?.unsentInterests ?? 0) > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent)] px-1 text-[9px] font-semibold leading-none text-white">
+                {stats?.unsentInterests}
+              </span>
+            )}
+          </button>
           <Link href="/graph" className="grid h-8 w-8 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800" aria-label="Open connectome" title="Connectome">
             <GraphIcon className="h-4 w-4" />
           </Link>

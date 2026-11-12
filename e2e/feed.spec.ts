@@ -64,3 +64,48 @@ test("gate cannot be scrolled past and feed resumes after a wrong answer", async
   await expect(page.getByText("Action potential required to continue")).toHaveCount(0);
   await expect.poll(async () => page.getByTestId("idea-post").count(), { timeout: 15_000 }).toBeGreaterThan(initialIdeas);
 });
+
+test("continue reading scrolls past the finished gate", async ({ page }) => {
+  const questions = knownQuestions();
+  await page.goto("/");
+  await expect(page.getByTestId("idea-post").first()).toBeVisible();
+  const initialIdeas = await page.getByTestId("idea-post").count();
+
+  const firstPost = page.getByTestId("idea-post").first();
+  await firstPost.locator("button[aria-expanded]").click();
+  await expect(firstPost.getByText("Key points", { exact: true })).toBeVisible();
+
+  const gate = page.getByTestId("quiz-gate").first();
+  await expect(gate).toBeVisible();
+  await gate.scrollIntoViewIfNeeded();
+
+  await gate.getByRole("button", { name: "Start action potential" }).click();
+  for (let index = 0; index < 3; index++) {
+    const promptElement = gate.locator("h2");
+    await expect(promptElement).toBeVisible();
+    const prompt = (await promptElement.textContent())?.trim() ?? "";
+    const correct = questions.get(prompt);
+    expect(correct, `question "${prompt}" should come from a seen note`).toBeTruthy();
+    const options = gate.locator("button.option-button");
+    const texts = await options.allTextContents();
+    const wrongIndex = texts.findIndex((text) => !text.includes(correct!));
+    expect(wrongIndex).toBeGreaterThanOrEqual(0);
+    await options.nth(wrongIndex).click();
+    await expect(gate.getByText("Not quite", { exact: true })).toBeVisible();
+    await gate.getByRole("button", { name: index < 2 ? "Next question" : "See results" }).click();
+  }
+  await expect(gate.getByText("Action potential complete", { exact: true })).toBeVisible();
+
+  // A finished gate must stop acting as the lock anchor, otherwise the scroll
+  // clamp keeps dragging the page back to a gate the reader has already passed.
+  await expect(gate).toHaveAttribute("data-gate", "false");
+
+  const before = await page.evaluate(() => window.scrollY);
+  await gate.getByRole("button", { name: "Continue reading" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY), { timeout: 10_000 })
+    .toBeGreaterThan(before + 40);
+
+  await expect.poll(async () => page.getByTestId("idea-post").count(), { timeout: 15_000 }).toBeGreaterThan(initialIdeas);
+  await expect(page.getByTestId("idea-post").nth(initialIdeas)).toBeInViewport();
+});

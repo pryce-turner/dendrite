@@ -77,6 +77,16 @@ export function ChevronIcon(props: IconProps) {
   );
 }
 
+
+export function InboxIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden {...props}>
+      <path d="M4 5.5h16v13H4v-13Z" strokeLinejoin="round" />
+      <path d="M4 13h4.5l1.4 2h4.2l1.4-2H20" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function ArrowLeftIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden {...props}>

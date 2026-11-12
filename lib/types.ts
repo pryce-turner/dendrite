@@ -138,6 +138,20 @@ export interface CardRecord {
   lastReview: string | null;
 }
 
+export type InterestKind = "highlight" | "card";
+
+export interface InterestRecord {
+  id: string;
+  kind: InterestKind;
+  noteId: string;
+  noteTitle: string;
+  domain: string;
+  title: string | null;
+  text: string;
+  createdAt: string;
+  sentAt: string | null;
+}
+
 export interface ReviewRecord {
   questionKey: string;
   noteId: string;
@@ -197,6 +211,7 @@ export interface AppState {
   seen: Record<string, SeenRecord>;
   cards: Record<string, CardRecord>;
   reviews: ReviewRecord[];
+  interests: InterestRecord[];
   quiz: { pending: QuizAttempt | null };
   feed: FeedRuntimeState;
   xp: number;
@@ -229,6 +244,7 @@ export interface Stats {
   masteredCount: number;
   cardsDue: number;
   pendingQuiz: boolean;
+  unsentInterests: number;
 }
 
 export interface FeedRelatedIdea {
@@ -259,7 +275,8 @@ export type FeedItem =
       locked: true;
       quizId: string;
       questionCount: number;
-      quiz: PublicQuizAttempt;
+      quiz: PublicQuizAttempt | null;
+      needsQuestions?: boolean;
     }
   | { type: "exhausted"; domains: Domain[]; weakest: FeedRelatedIdea[] };
 

@@ -1,0 +1,70 @@
+{
+  "vaultPath": "./vault",
+  "folders": {
+    "ideas": [
+      "ideas"
+    ],
+    "concepts": [
+      "concepts"
+    ],
+    "ignore": [
+      ".obsidian",
+      ".trash",
+      ".git",
+      "node_modules"
+    ]
+  },
+  "harvest": {
+    "keyPoints": [
+      "Key points",
+      "Key takeaways",
+      "Takeaways",
+      "Points",
+      "Main points"
+    ],
+    "quiz": [
+      "Quiz",
+      "Questions",
+      "Check yourself"
+    ],
+    "related": [
+      "Related",
+      "See also",
+      "Connections",
+      "Related concepts"
+    ],
+    "hook": [
+      "Hook",
+      "Big idea",
+      "TL;DR"
+    ],
+    "explanation": [
+      "Explanation",
+      "Why"
+    ],
+    "question": [
+      "Q",
+      "Question"
+    ],
+    "deepDive": [
+      "Go deeper",
+      "Deep dive",
+      "Going deeper",
+      "Go further"
+    ]
+  },
+  "feed": {
+    "quizEvery": 5,
+    "questionsPerQuiz": 3,
+    "randomness": 0.35,
+    "activeDomains": [],
+    "fastCorrectEasy": false,
+    "fastAnswerMs": 8000
+  },
+  "gamification": {
+    "xpPerIdea": 5,
+    "xpPerCorrect": 10,
+    "xpPerQuizComplete": 5,
+    "levelBaseXp": 100
+  }
+}

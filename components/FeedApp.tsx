@@ -5,6 +5,7 @@ import type { FeedItem, FeedResponse, FeedSettings, Stats } from "@/lib/types";
 import { api, postJson } from "./api";
 import ExhaustedCard from "./ExhaustedCard";
 import Header from "./Header";
+import InterestsPanel from "./InterestsPanel";
 import NoteModal from "./NoteModal";
 import PostCard from "./PostCard";
 import QuizCard from "./QuizCard";
@@ -49,6 +50,7 @@ export default function FeedApp() {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [interestsOpen, setInterestsOpen] = useState(false);
   const [noteId, setNoteId] = useState<string | null>(null);
 
   const inFlight = useRef(false);
@@ -179,13 +181,37 @@ export default function FeedApp() {
     [loadMore],
   );
 
-  const continueReading = useCallback(() => {
-    const gate = document.querySelector<HTMLElement>('[data-gate="true"]');
-    if (gate) {
-      const bottom = gate.getBoundingClientRect().bottom + window.scrollY;
-      window.scrollTo({ top: Math.max(0, bottom - 90), behavior: "smooth" });
-    }
-  }, []);
+  const continueReading = useCallback(
+    (gate: HTMLElement | null) => {
+      // Scroll to the first idea *after* the finished gate. The gate itself
+      // stays in the DOM, so scrolling relative to the gate (or querying
+      // [data-gate="true"]) lands on a position the lock clamp then undoes.
+      const scrollToNextIdea = (): boolean => {
+        if (!gate) return false;
+        for (const idea of document.querySelectorAll<HTMLElement>('[data-testid="idea-post"]')) {
+          if (!(idea.compareDocumentPosition(gate) & Node.DOCUMENT_POSITION_PRECEDING)) continue;
+          window.scrollTo({
+            top: Math.max(0, idea.getBoundingClientRect().top + window.scrollY - 12),
+            behavior: "smooth",
+          });
+          return true;
+        }
+        return false;
+      };
+
+      if (scrollToNextIdea()) return;
+      // Nothing follows the gate yet — the next page is still in flight, so any
+      // scroll now would be clamped to the current position. Load, then scroll.
+      void loadMore(false).then(() => {
+        window.requestAnimationFrame(() => {
+          if (scrollToNextIdea()) return;
+          const bottom = (gate?.getBoundingClientRect().bottom ?? 0) + window.scrollY;
+          window.scrollTo({ top: Math.max(0, bottom - 90), behavior: "smooth" });
+        });
+      });
+    },
+    [loadMore],
+  );
 
   const scrollToGate = useCallback(() => {
     document.querySelector<HTMLElement>('[data-gate="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -197,7 +223,7 @@ export default function FeedApp() {
 
   return (
     <div className="min-h-dvh pb-28">
-      <Header stats={stats} onOpenSettings={() => setSettingsOpen(true)} />
+      <Header stats={stats} onOpenSettings={() => setSettingsOpen(true)} onOpenInterests={() => setInterestsOpen(true)} />
       <main className="mx-auto w-full max-w-[680px] px-3 pb-6 pt-3 sm:px-5">
         <div className="flex items-center gap-2 pb-3 pl-0.5 text-[11px] text-stone-400">
           <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]/70" />{activeDomainText || "Loading domains…"}</span>
@@ -217,6 +243,7 @@ export default function FeedApp() {
                   expanded={expanded.has(item.idea.id)}
                   onToggle={() => toggleIdea(item.idea.id, item.idea.seen)}
                   onOpenNote={openNote}
+                  onInterestSaved={setStats}
                 />
               );
             }
@@ -287,6 +314,10 @@ export default function FeedApp() {
             <button type="button" onClick={scrollToGate} className="ml-auto shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[11.5px] font-semibold text-white">Start action potential</button>
           </div>
         </div>
+      )}
+
+      {interestsOpen && (
+        <InterestsPanel onClose={() => setInterestsOpen(false)} onStats={setStats} />
       )}
 
       {settingsOpen && settings && (

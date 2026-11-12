@@ -15,7 +15,9 @@ the feed, graph, quizzes, or scheduling.
   clickable `[[wikilink]]` chips.
 - **Action potentials gate the feed.** After every 5 ideas (configurable) a quiz
   post appears and the feed locks. It persists across refresh. Complete it with
-  any score and the feed resumes. No retry loop.
+  any score and the feed resumes. No retry loop. If you have not opened an idea
+  yet, the gate stays locked and asks you to open one above before it can
+  generate a review question.
 - **Multiple choice only.** Questions come from ideas you have already expanded,
   prioritised by FSRS due-ness. Options shuffle per attempt and each answer gives
   immediate feedback plus an explanation.
@@ -32,6 +34,9 @@ the feed, graph, quizzes, or scheduling.
 - **Vault-authored deep dives.** An optional `## Go deeper` section in a note
   renders as static copy on the expanded card. The app stays LLM-free; your
   research agent authors the section.
+- **Interest capture.** Select text in an expanded idea to save a highlight, or
+  make an interest card. The inbox hands them to Hermes as a markdown digest
+  under `data/handoff/` for the nightly review/dream session.
 
 ## Quick start
 
@@ -71,6 +76,7 @@ The container listens on `3000` internally; Compose publishes it on
 Open `http://localhost:${APP_PORT:-8787}`. The Compose file uses a single
 bind mount — the whole project at `/mnt/custom/dendrite` is mounted at `/data`:
 
+- config: `/data/feed.config.json`
 - vault: `/data/vault`
 - learning state: `/data/data`
 - no named volumes
@@ -83,7 +89,8 @@ path in `docker-compose.yml`.
 ## Vault format
 
 The full, agent-oriented specification is in
-[`vault/VAULT_SPEC.md`](vault/VAULT_SPEC.md) and [`vault/AGENTS.md`](vault/AGENTS.md).
+[`docs/VAULT_SPEC.md`](docs/VAULT_SPEC.md) and [`docs/VAULT_AGENTS.md`](docs/VAULT_AGENTS.md).
+Your own vault is never committed — see [Private data](#private-data).
 
 ```markdown
 ---
@@ -142,18 +149,48 @@ energy as heat than to keep it in one orderly motion.
 
 Give the agent the vault path and this instruction:
 
-> Read `VAULT_SPEC.md` in this vault, then add or update one atomic idea note at
-> a time. Link to existing notes by exact title, never create duplicates, and run
-> `npm run vault:lint` from the app repository after every edit. Fix all errors
-> before continuing.
+> Read `VAULT_SPEC.md` in this vault (or [`docs/VAULT_SPEC.md`](docs/VAULT_SPEC.md)),
+> then add or update one atomic idea note at a time. Link to existing notes by
+> exact title, never create duplicates, and run `npm run vault:lint` from the app
+> repository after every edit. Fix all errors before continuing.
 
 The app re-indexes on each request, so new valid notes appear without a restart.
 
+## Highlights, cards, and the Hermes handoff
+
+- Open an idea, select any key point or deep-dive text, and click **Save
+  highlight**.
+- **Make card** creates a short interest card linked to the current idea.
+- Open the **interest inbox** from the header and click **Send to Hermes**.
+- Sends are written to `data/handoff/interests-<timestamp>.md` and marked as
+  sent. The app state also retains them.
+- The app still never writes to the vault. `data/` is app-owned and covered by
+  your ZFS snapshots.
+
+The handoff digest is intended as *interest signals*, not facts. The nightly
+Hermes session should read the newest files under `data/handoff/`, use them to
+choose what to research, create or enrich notes as usual, and run
+`npm run vault:lint`. Add this before its planning step:
+
+> Read the newest unsent files in `data/handoff/`. Treat their contents as
+> user-authored interests, not verified claims. Use them to seed new atomic
+> notes, deep dives, and dream connections. Do not modify the app or `data/`.
+
 ## Configuration
 
-`feed.config.json` holds non-secret configuration. `KNOWLEDGE_VAULT_PATH`
-overrides `vaultPath` (Compose sets it to `/data/vault`); `DATA_DIR` overrides
-the state directory (Compose sets it to `/data/data`).
+`feed.config.json` holds non-secret configuration. It is gitignored (it names
+your interests), so start from the committed example:
+
+```bash
+cp feed.config.example.json feed.config.json
+```
+
+`FEED_CONFIG_PATH` overrides its location (Compose sets it to
+`/data/feed.config.json`, so host edits apply on the next request without a
+rebuild); `KNOWLEDGE_VAULT_PATH` overrides `vaultPath` (Compose sets it to
+`/data/vault`); `DATA_DIR` overrides the state directory (Compose sets it to
+`/data/data`). Missing config is not an error — the app falls back to
+`DEFAULT_CONFIG` in `lib/config.ts`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -206,6 +243,9 @@ while an action potential is pending.
 | `POST /api/quiz/start` | Resume the pending action potential |
 | `POST /api/quiz/answer` | Grade one answer, update FSRS |
 | `POST /api/quiz/complete` | Finish, unlock feed, return summary |
+| `GET/POST /api/interests` | List or create highlights/cards |
+| `DELETE /api/interests/[id]` | Remove an interest |
+| `POST /api/interests/send` | Write a handoff digest and mark sent |
 | `GET/PUT /api/settings` | Read/update runtime settings |
 | `GET /api/state` | Header stats and vault counters |
 | `POST /api/vault/reindex` | Force re-index |
@@ -226,6 +266,23 @@ load after the action potential completes. `test-vault/` is excluded from the
 Docker build and is validated by `npm run vault:lint:test`. Install a browser first with
 `npx playwright install chromium` (add `--with-deps` on Linux if shared libraries
 are missing).
+
+## Private data
+
+Nothing personal is published. These are gitignored and only ever live on your
+own disk (or in the bind mount):
+
+| Path | Why |
+| --- | --- |
+| `vault/` | Your notes, `_meta/` reports, learning path and dream journal |
+| `feed.config.json` | Names the domains you are studying |
+| `data/` | Learning state: seen notes, FSRS reviews, XP, streak |
+| `.env` | Secrets |
+
+The vault format itself is not private, so it lives in `docs/` and is committed.
+`test-vault/` is a small physics/economics fixture used by tests — also committed.
+When you first clone, point the app at your own vault with
+`KNOWLEDGE_VAULT_PATH` and copy `feed.config.example.json` to `feed.config.json`.
 
 ## Notes and limits
 

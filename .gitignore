@@ -10,10 +10,21 @@ data/*
 .data-e2e/
 .history/
 
+# Personal knowledge vault — notes, dreams, reports, learning path.
+# The format spec lives in docs/ instead. Point KNOWLEDGE_VAULT_PATH at yours.
+vault/
+knowledge/
+config/
+
+# Per-device feed config — reveals interests, so only the example is published.
+feed.config.json
+
 # Secrets
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
 
 # Tooling
 coverage/

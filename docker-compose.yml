@@ -3,14 +3,16 @@ services:
   dendrite:
     build:
       context: .
-    image: dendrite:local
+    # No image reference: Compose builds locally instead of trying to pull
+    # an unpublished "dendrite" image from Docker Hub.
     restart: unless-stopped
     ports:
       - 30175:3000
     environment:
       PORT: 3000
       HOSTNAME: 0.0.0.0
-      # One bind mount: the whole project (vault + data/) lives here.
+      # One bind mount: the whole project (config + vault + data/) lives here.
+      FEED_CONFIG_PATH: /data/feed.config.json
       DATA_DIR: /data/data
       KNOWLEDGE_VAULT_PATH: /data/vault
     # Match the host owner of /mnt/fast/custom/dendrite so data/ is writable.

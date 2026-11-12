@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { loadConfig } from "./config";
+import fs from "node:fs";
+import path from "node:path";
+import { dataDir, loadConfig } from "./config";
 import { filterFeedCandidates, planFeedPage, rankFeedCandidates } from "./feed";
 import { applyStreakActivity, displayStreak, levelForXp, weakestSeenNotes } from "./gamification";
 import { selectQuizQuestions, type QuizCandidate } from "./quiz";
@@ -12,6 +14,8 @@ import type {
   FeedRelatedIdea,
   FeedResponse,
   ParsedNote,
+  InterestKind,
+  InterestRecord,
   PublicQuizAttempt,
   QuizAttempt,
   QuizQuestionSnapshot,
@@ -104,6 +108,19 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
     feed.cursor = feed.order.length;
     return true;
   }
+
+  // A cursor can reach the end while some served ideas were never expanded.
+  // Recycle the order instead of declaring the vault exhausted; the planner
+  // skips notes that are actually seen.
+  if (
+    feed.cursor >= feed.order.length &&
+    feed.resurface.length === 0 &&
+    !state.quiz.pending &&
+    feed.order.some((id) => !state.seen[id])
+  ) {
+    feed.cursor = 0;
+    return true;
+  }
   return false;
 }
 
@@ -176,6 +193,7 @@ export function computeStats(state: AppState, config: AppConfig, now = new Date(
     masteredCount: masteredNotes.size,
     cardsDue: cards.filter((card) => Date.parse(card.due) <= nowMs).length,
     pendingQuiz: Boolean(state.quiz.pending),
+    unsentInterests: state.interests.filter((item) => !item.sentAt).length,
   };
 }
 
@@ -277,19 +295,27 @@ export async function getFeedPage(limit: number): Promise<FeedResponse> {
     if (plan.ideaIds.length > 0) draft.feed.lastServedAt = now.toISOString();
 
     if (plan.gate) {
+      locked = true;
       if (!draft.quiz.pending) {
         const attempt = buildQuizAttempt({ state: draft, vault, config, now });
         if (attempt) draft.quiz.pending = attempt;
-        else draft.feed.servedSinceQuiz = 0;
       }
       if (draft.quiz.pending) {
-        locked = true;
         items.push({
           type: "quiz",
           locked: true,
           quizId: draft.quiz.pending.id,
           questionCount: draft.quiz.pending.questions.length,
           quiz: publicQuiz(draft.quiz.pending),
+        });
+      } else {
+        items.push({
+          type: "quiz",
+          locked: true,
+          quizId: "needs-seen",
+          questionCount: 0,
+          quiz: null,
+          needsQuestions: true,
         });
       }
     }
@@ -357,10 +383,23 @@ export function getNoteView(noteId: string): { idea: FeedIdea; stats: Stats; set
 }
 
 export async function startQuiz(): Promise<{ quiz: PublicQuizAttempt; stats: Stats }> {
-  const { config } = getSnapshot();
-  const state = readState(config);
-  if (!state.quiz.pending) throw new AppError(409, "no quiz is pending");
-  return { quiz: publicQuiz(state.quiz.pending), stats: computeStats(state, config) };
+  const { config, vault } = getSnapshot();
+  const now = new Date();
+  const { result } = await updateState(config, (draft) => {
+    if (draft.quiz.pending) {
+      return { quiz: publicQuiz(draft.quiz.pending), stats: computeStats(draft, config, now) };
+    }
+    if (draft.feed.servedSinceQuiz >= draft.settings.quizEvery) {
+      const attempt = buildQuizAttempt({ state: draft, vault, config, now });
+      if (!attempt) {
+        throw new AppError(409, "No review questions yet. Open one of the ideas above, then start the action potential.");
+      }
+      draft.quiz.pending = attempt;
+      return { quiz: publicQuiz(attempt), stats: computeStats(draft, config, now) };
+    }
+    throw new AppError(409, "no quiz is pending");
+  });
+  return result;
 }
 
 export async function answerQuiz(input: {
@@ -536,6 +575,125 @@ export async function resurfaceWeakest(limit = 5): Promise<{ resurfaced: FeedRel
   }).then(({ result }) => result);
 }
 
+
+export async function createInterest(input: {
+  kind: InterestKind;
+  noteId: string;
+  text: string;
+  title?: string;
+}): Promise<{ item: InterestRecord; stats: Stats }> {
+  const { config, vault } = getSnapshot();
+  const note = vault.byId[input.noteId];
+  if (!note) throw new AppError(404, "note not found");
+  const text = input.text.trim();
+  if (!text) throw new AppError(400, "nothing to save");
+  if (input.kind !== "highlight" && input.kind !== "card") throw new AppError(400, "invalid interest kind");
+  if (input.kind === "highlight" && text.length > 2000) throw new AppError(400, "highlight is too long");
+  if (input.kind === "card" && text.length > 4000) throw new AppError(400, "card is too long");
+  const title = input.kind === "card" ? (input.title?.trim() || text.split(/\n/)[0].slice(0, 200)) : null;
+  if (input.kind === "card" && !title) throw new AppError(400, "card title is required");
+  const now = new Date();
+  return updateState(config, (draft) => {
+    const item: InterestRecord = {
+      id: randomUUID(),
+      kind: input.kind,
+      noteId: note.id,
+      noteTitle: note.title,
+      domain: note.domain,
+      title,
+      text,
+      createdAt: now.toISOString(),
+      sentAt: null,
+    };
+    draft.interests.unshift(item);
+    return { item, stats: computeStats(draft, config, now) };
+  }).then(({ result }) => result);
+}
+
+export function listInterests(): { items: InterestRecord[]; unsent: number } {
+  const { config } = getSnapshot();
+  const state = readState(config);
+  return {
+    items: [...state.interests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    unsent: state.interests.filter((item) => !item.sentAt).length,
+  };
+}
+
+export async function deleteInterest(id: string): Promise<{ stats: Stats }> {
+  const { config } = getSnapshot();
+  return updateState(config, (draft) => {
+    draft.interests = draft.interests.filter((item) => item.id !== id);
+    return { stats: computeStats(draft, config) };
+  }).then(({ result }) => result);
+}
+
+function handoffDir(): string {
+  return path.join(dataDir(), "handoff");
+}
+
+function handoffMarkdown(items: InterestRecord[], now: Date): string {
+  const highlights = items.filter((item) => item.kind === "highlight");
+  const cards = items.filter((item) => item.kind === "card");
+  const lines: string[] = [
+    "---",
+    "type: dendrite-interest-handoff",
+    `created: ${now.toISOString()}`,
+    `count: ${items.length}`,
+    "---",
+    "",
+    "# Interests for Hermes",
+    "",
+    "These are user-authored interest signals. Use them to seed new notes, deep dives,",
+    "or dream connections. They are not facts to copy verbatim.",
+    "",
+  ];
+  const render = (item: InterestRecord) => {
+    lines.push(`### ${item.title ?? item.noteTitle}`);
+    lines.push(`- note: \`${item.noteId}\` (${item.domain})`);
+    lines.push(`- captured: ${item.createdAt}`);
+    if (item.kind === "highlight") {
+      for (const line of item.text.split(/\n/)) lines.push(`> ${line}`);
+    } else {
+      lines.push("", item.text);
+    }
+    lines.push("");
+  };
+  if (highlights.length > 0) {
+    lines.push("## Highlights", "");
+    highlights.forEach(render);
+  }
+  if (cards.length > 0) {
+    lines.push("## Cards", "");
+    cards.forEach(render);
+  }
+  lines.push("## Suggested use", "");
+  lines.push("- Prefer adding new atomic notes or Go deeper sections from these signals.");
+  lines.push("- Do not rewrite existing quiz questions or change note ids.");
+  lines.push("");
+  return lines.join("\n");
+}
+
+export async function sendInterests(): Promise<{ count: number; file: string; stats: Stats }> {
+  const { config } = getSnapshot();
+  const now = new Date();
+  return updateState(config, (draft) => {
+    const unsent = draft.interests.filter((item) => !item.sentAt);
+    if (unsent.length === 0) throw new AppError(400, "no new interests to send");
+    const dir = handoffDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = now.toISOString().replace(/[:.]/g, "-");
+    const file = path.join(dir, `interests-${stamp}.md`);
+    const temp = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(temp, handoffMarkdown(unsent, now), "utf8");
+    fs.renameSync(temp, file);
+    for (const item of unsent) item.sentAt = now.toISOString();
+    return {
+      count: unsent.length,
+      file: path.relative(dataDir(), file),
+      stats: computeStats(draft, config, now),
+    };
+  }).then(({ result }) => result);
+}
 export function getGraphView(): {
   nodes: { id: string; title: string; domain: string; isConcept: boolean; seen: boolean; mastery: number; reviews: number }[];
   edges: { from: string; to: string; weight: number }[];
