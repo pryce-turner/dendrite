@@ -1,0 +1,25 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# Learning state is per-device and never committed
+data/*
+!data/.gitkeep
+.data-e2e/
+.history/
+
+# Secrets
+.env
+.env.local
+.env.*.local
+
+# Tooling
+coverage/
+playwright-report/
+test-results/
+e2e/.artifacts/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store

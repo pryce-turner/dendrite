@@ -1,0 +1,228 @@
+# Dendrite
+
+An infinite-scroll learning feed backed by an Obsidian markdown knowledge graph.
+It replaces doomscrolling with atomic ideas and gates the feed behind short,
+spaced-repetition action potentials (quiz gates).
+
+The vault is the single source of truth. The app reads markdown, never writes to
+the vault, and tracks only learning state under `data/`. No LLM is required for
+the feed, graph, quizzes, or scheduling.
+
+## Features
+
+- **One feed, no noise.** A mobile-first column of ideas. Collapsed cards show a
+  domain tag, title, and one-line hook. Expanding shows distilled key points and
+  clickable `[[wikilink]]` chips.
+- **Action potentials gate the feed.** After every 5 ideas (configurable) a quiz
+  post appears and the feed locks. It persists across refresh. Complete it with
+  any score and the feed resumes. No retry loop.
+- **Multiple choice only.** Questions come from ideas you have already expanded,
+  prioritised by FSRS due-ness. Options shuffle per attempt and each answer gives
+  immediate feedback plus an explanation.
+- **Domains and settings.** Toggle active domains, quiz cadence, questions per
+  quiz, and feed randomness at runtime.
+- **Connectome.** A graph view of notes and `[[wikilinks]]`, coloured by
+  **plasticity** — how well your reviews have stuck.
+- **Graph-aware ordering.** Unseen ideas adjacent to seen concepts are preferred;
+  prerequisites come before dependants; configurable randomness keeps it lively.
+- **Light gamification.** XP, levels, and a daily streak in a slim header.
+- **Read-only vault.** Notes added by an LLM agent or by hand appear without a
+  restart via mtime re-indexing. `npm run vault:lint` validates the vault so an
+  agent can run it in a loop.
+- **Vault-authored deep dives.** An optional `## Go deeper` section in a note
+  renders as static copy on the expanded card. The app stays LLM-free; your
+  research agent authors the section.
+
+## Quick start
+
+```bash
+npm install
+npm run vault:lint
+npm run dev            # http://localhost:3000
+```
+
+The live vault is yours. A dedicated test fixture at `test-vault/` contains the
+original 15 idea notes across `physics` and `economics` plus 5 concept hubs. To
+demo against it without touching your vault:
+
+```bash
+KNOWLEDGE_VAULT_PATH=./test-vault npm run dev
+```
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Dev server |
+| `npm run build` / `npm start` | Production build / server |
+| `npm run check` | Typecheck + lint + unit tests + production build |
+| `npm run vault:lint` | Validate the live vault; exits non-zero on errors |
+| `npm run vault:lint:test` | Validate the test fixture vault |
+| `npm run test:e2e` | Playwright smoke test (needs a browser) |
+
+## Docker
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+The container listens on `3000` internally; Compose publishes it on
+`APP_PORT` (default `8787`). Override it in `.env` if needed.
+
+Open `http://localhost:${APP_PORT:-8787}`. The vault is mounted read-only at
+`/vault`; learning state lives in the named volume `dendrite-data`
+(`/app/data`). Set `KNOWLEDGE_VAULT_PATH` to your real vault path.
+
+## Vault format
+
+The full, agent-oriented specification is in
+[`vault/VAULT_SPEC.md`](vault/VAULT_SPEC.md) and [`vault/AGENTS.md`](vault/AGENTS.md).
+
+```markdown
+---
+domain: physics
+tags: [mechanics, energy]
+created: 2026-11-11
+sources: ["https://example.com/article"]
+prereqs: ["[[Kinetic energy]]"]
+id: conservation-of-energy
+---
+
+# Conservation of energy
+
+> Hook: Energy is never created or destroyed, only transformed.
+
+## Key points
+- Total energy of an isolated system stays constant over time.
+- Energy converts between forms without loss of the total.
+- Friction converts mechanical energy into heat.
+
+## Quiz
+### Q: A block stops due to friction. What happens to its energy?
+- [x] It is converted into thermal energy
+- [ ] It is destroyed
+- [ ] It becomes mass
+Explanation: Friction converts motion into heat; the total is conserved.
+
+## Related
+- [[Kinetic energy]] — a form that can convert to potential
+- [[Thermodynamics first law]] — formalizes this as the first law
+
+## Go deeper
+Friction feels like loss because the *useful* ordered motion is gone, but the
+energy itself is still there as microscopic jiggling. The second law explains why
+that direction is overwhelmingly likely: there are vastly more ways to distribute
+energy as heat than to keep it in one orderly motion.
+```
+
+- Notes live in `ideas/<Domain>/<Title>.md`; `domain` falls back to the parent
+  folder name, then `general`.
+- `## Key points` are the feed content. `> Hook:` is the collapsed one-liner,
+  with the first sentence of the first key point as fallback.
+- Questions use `### Q:`, checkbox options with exactly one `[x]`, and an
+  optional `Explanation:` line. Malformed questions are skipped with warnings.
+- `## Related` and frontmatter `prereqs` become graph edges; any other wikilink
+  is a weaker edge. Resolution is case-insensitive and supports aliases,
+  heading links, filenames, ids, and frontmatter `aliases`.
+- `concepts/<Name>.md` hubs are graph nodes; they become feed posts only if they
+  also have Key points.
+- `## Go deeper` is optional static copy shown behind a toggle on the expanded
+  card and in the note modal. It is never generated by the app.
+- Review state is keyed by stable note `id` + a hash of the question. Reordering
+  options keeps the card; editing a question creates a new one.
+
+### Point an LLM agent at the vault
+
+Give the agent the vault path and this instruction:
+
+> Read `VAULT_SPEC.md` in this vault, then add or update one atomic idea note at
+> a time. Link to existing notes by exact title, never create duplicates, and run
+> `npm run vault:lint` from the app repository after every edit. Fix all errors
+> before continuing.
+
+The app re-indexes on each request, so new valid notes appear without a restart.
+
+## Configuration
+
+`feed.config.json` holds non-secret configuration. `KNOWLEDGE_VAULT_PATH`
+overrides `vaultPath`; `DATA_DIR` overrides the state directory.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `vaultPath` | `./vault` | Vault root |
+| `folders.ideas` / `concepts` | `ideas` / `concepts` | Folders to scan |
+| `harvest.*` | see file | Heading aliases for sections |
+| `feed.quizEvery` | `5` | Ideas between action potentials |
+| `feed.questionsPerQuiz` | `3` | Questions per action potential |
+| `feed.randomness` | `0.35` | 0 = strict graph order, 1 = loose |
+| `feed.activeDomains` | `["physics","economics"]` | Initial domains |
+| `feed.fastCorrectEasy` | `false` | Fast correct answers grade as FSRS Easy |
+| `gamification.*` | see file | XP values and level curve |
+
+Runtime settings live in `data/state.json` and are editable in the app.
+
+## Architecture
+
+```
+app/                     App Router pages + API routes
+components/              mobile-first feed UI
+lib/
+  vault/                 parser, wikilink index, graph builder
+  scheduler.ts           ts-fsrs wrapper + rating mapping
+  quiz.ts                due-ness selection (seen notes only)
+  feed.ts                page planning + graph-aware ordering
+  gamification.ts        levels, streak, weakest items
+  service.ts             server orchestration
+  store/                 atomic JSON state store with a write queue
+scripts/lint-vault.ts    vault validator
+vault/                   seed Obsidian vault (read-only)
+tests/                   Vitest unit/integration tests
+e2e/                     Playwright smoke test
+```
+
+Core logic in `lib/` is pure or injectable: clocks are explicit, feed randomness
+uses a seeded RNG, and FSRS fuzz is disabled for deterministic tests. State is
+JSON under `data/` (gitignored), written atomically through a serialized
+read-modify-write queue. The server composes feed pages so quiz insertion, cursor
+movement, and gate persistence survive refreshes. The client also clamps scrolling
+while an action potential is pending.
+
+## API
+
+| Route | Description |
+| --- | --- |
+| `GET /api/feed?limit=8` | Next page of ideas, optional quiz gate, stats |
+| `POST /api/feed/seen` | Mark an idea seen (first time awards XP) |
+| `POST /api/feed/resurface` | Reuptake: queue the weakest seen ideas |
+| `GET /api/notes/[id]` | Note detail for related-chip views |
+| `POST /api/quiz/start` | Resume the pending action potential |
+| `POST /api/quiz/answer` | Grade one answer, update FSRS |
+| `POST /api/quiz/complete` | Finish, unlock feed, return summary |
+| `GET/PUT /api/settings` | Read/update runtime settings |
+| `GET /api/state` | Header stats and vault counters |
+| `POST /api/vault/reindex` | Force re-index |
+| `GET /api/graph` | Nodes/edges with seen + plasticity |
+| `GET /api/health` | Healthcheck |
+
+## Testing
+
+```bash
+npm run check
+npm run test:e2e
+```
+
+The Playwright test uses the dedicated `test-vault/` fixture (never the live
+vault), seeds seen notes, verifies the gate cannot be scrolled past, answers
+deliberately wrong using the fixture's correct options, and confirms new ideas
+load after the action potential completes. `test-vault/` is excluded from the
+Docker build and is validated by `npm run vault:lint:test`. Install a browser first with
+`npx playwright install chromium` (add `--with-deps` on Linux if shared libraries
+are missing).
+
+## Notes and limits
+
+- No authentication. Run it on your own machine/LAN or behind your own proxy.
+- No votes, comments, ads, or algorithmic outrage.
+- The app never writes to the vault. Editing a note's quiz or key points does not
+  delete review history.
+- SQLite is a natural next step for multi-process writes; the store interface is
+  small and isolated.

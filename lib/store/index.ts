@@ -1,0 +1,133 @@
+import fs from "node:fs";
+import path from "node:path";
+import { dataDir } from "../config";
+import type { AppConfig, AppState } from "../types";
+
+export function emptyState(config: AppConfig, now = new Date()): AppState {
+  return {
+    version: 1,
+    createdAt: now.toISOString(),
+    settings: {
+      activeDomains: [...config.feed.activeDomains],
+      quizEvery: config.feed.quizEvery,
+      questionsPerQuiz: config.feed.questionsPerQuiz,
+      randomness: config.feed.randomness,
+    },
+    seen: {},
+    cards: {},
+    reviews: [],
+    quiz: { pending: null },
+    feed: {
+      order: [],
+      cursor: 0,
+      servedSinceQuiz: 0,
+      resurface: [],
+      domainsSignature: "",
+      vaultSignature: "",
+      lastServedAt: null,
+    },
+    xp: 0,
+    streak: { current: 0, longest: 0, lastActiveDay: null },
+  };
+}
+
+export function stateFile(): string {
+  return path.join(dataDir(), "state.json");
+}
+
+function ensureDir(): void {
+  fs.mkdirSync(dataDir(), { recursive: true });
+}
+
+function normalizeState(parsed: Partial<AppState>, config: AppConfig): AppState {
+  const base = emptyState(config);
+  return {
+    ...base,
+    ...parsed,
+    settings: { ...base.settings, ...(parsed.settings ?? {}) },
+    seen: parsed.seen ?? {},
+    cards: parsed.cards ?? {},
+    reviews: parsed.reviews ?? [],
+    quiz: { pending: parsed.quiz?.pending ?? null },
+    feed: { ...base.feed, ...(parsed.feed ?? {}) },
+    streak: {
+      current: parsed.streak?.current ?? base.streak.current,
+      longest: parsed.streak?.longest ?? base.streak.longest,
+      lastActiveDay: parsed.streak?.lastActiveDay ?? base.streak.lastActiveDay,
+    },
+  };
+}
+
+function writeToDisk(state: AppState): void {
+  ensureDir();
+  const file = stateFile();
+  const temp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+  fs.renameSync(temp, file);
+}
+
+function loadFromDisk(config: AppConfig): AppState {
+  const file = stateFile();
+  if (!fs.existsSync(file)) {
+    const state = emptyState(config);
+    writeToDisk(state);
+    return state;
+  }
+  try {
+    return normalizeState(JSON.parse(fs.readFileSync(file, "utf8")) as Partial<AppState>, config);
+  } catch {
+    try {
+      fs.renameSync(file, `${file}.corrupt-${Date.now()}`);
+    } catch {
+      // ignore
+    }
+    const state = emptyState(config);
+    writeToDisk(state);
+    return state;
+  }
+}
+
+interface StoreCache {
+  key: string;
+  state: AppState;
+  chain: Promise<unknown>;
+}
+
+const globalStore = globalThis as typeof globalThis & { __dendriteStore?: StoreCache };
+
+function cacheKey(): string {
+  return `${dataDir()}::${stateFile()}`;
+}
+
+function getCache(config: AppConfig): StoreCache {
+  const key = cacheKey();
+  if (!globalStore.__dendriteStore || globalStore.__dendriteStore.key !== key) {
+    globalStore.__dendriteStore = { key, state: loadFromDisk(config), chain: Promise.resolve() };
+  }
+  return globalStore.__dendriteStore;
+}
+
+export function readState(config: AppConfig): AppState {
+  return structuredClone(getCache(config).state);
+}
+
+export function updateState<T>(
+  config: AppConfig,
+  mutator: (state: AppState) => T | Promise<T>,
+): Promise<{ state: AppState; result: T }> {
+  const cache = getCache(config);
+  const run = async () => {
+    const draft = structuredClone(cache.state);
+    const result = await mutator(draft);
+    writeToDisk(draft);
+    cache.state = draft;
+    return { state: structuredClone(draft), result };
+  };
+  const next = cache.chain.then(run, run);
+  cache.chain = next.catch(() => undefined);
+  return next;
+}
+
+export function resetStoreForTests(): void {
+  globalStore.__dendriteStore = undefined;
+}
