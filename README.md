@@ -68,9 +68,17 @@ docker compose up --build
 The container listens on `3000` internally; Compose publishes it on
 `APP_PORT` (default `8787`). Override it in `.env` if needed.
 
-Open `http://localhost:${APP_PORT:-8787}`. The vault is mounted read-only at
-`/vault`; learning state lives in the named volume `dendrite-data`
-(`/app/data`). Set `KNOWLEDGE_VAULT_PATH` to your real vault path.
+Open `http://localhost:${APP_PORT:-8787}`. The Compose file uses a single
+bind mount — the whole project at `/mnt/custom/dendrite` is mounted at `/data`:
+
+- vault: `/data/vault`
+- learning state: `/data/data`
+- no named volumes
+
+The app still never writes to the vault; it only writes state under `data/`. The
+mount is RW because state lives in the same tree. Set `PUID`/`PGID` if the host
+owner is not `568:568`. If the project lives elsewhere, change the single mount
+path in `docker-compose.yml`.
 
 ## Vault format
 
@@ -144,7 +152,8 @@ The app re-indexes on each request, so new valid notes appear without a restart.
 ## Configuration
 
 `feed.config.json` holds non-secret configuration. `KNOWLEDGE_VAULT_PATH`
-overrides `vaultPath`; `DATA_DIR` overrides the state directory.
+overrides `vaultPath` (Compose sets it to `/data/vault`); `DATA_DIR` overrides
+the state directory (Compose sets it to `/data/data`).
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -174,7 +183,7 @@ lib/
   service.ts             server orchestration
   store/                 atomic JSON state store with a write queue
 scripts/lint-vault.ts    vault validator
-vault/                   seed Obsidian vault (read-only)
+vault/                   Obsidian vault (read-only to the app)
 tests/                   Vitest unit/integration tests
 e2e/                     Playwright smoke test
 ```
@@ -224,5 +233,7 @@ are missing).
 - No votes, comments, ads, or algorithmic outrage.
 - The app never writes to the vault. Editing a note's quiz or key points does not
   delete review history.
+- Don't run the npm dev server and Compose against the same tree at the same
+  time: they would both write `data/state.json`. Use one or the other.
 - SQLite is a natural next step for multi-process writes; the store interface is
   small and isolated.
