@@ -24,12 +24,12 @@ export default function Header({ stats, onOpenSettings, onOpenInterests }: Heade
           </span>
           <span className="truncate font-serif text-[17px] font-semibold tracking-tight text-stone-900">Dendrite</span>
         </Link>
-        <div className="ml-auto flex items-center gap-1.5">
-          <div className="flex h-8 items-center gap-1 rounded-full border border-orange-200/70 bg-orange-50/80 px-2.5 text-orange-700" title={`${stats?.streak ?? 0} day streak`}>
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="flex h-8 items-center gap-1 rounded-full border border-orange-200/70 bg-orange-50/80 px-2.5 text-orange-700" title={`${stats?.streak ?? 0} day streak`} aria-label={`${stats?.streak ?? 0} day streak`} role="img">
             <FlameIcon className="h-3.5 w-3.5" />
             <span className="text-xs font-semibold tabular-nums">{stats?.streak ?? 0}</span>
           </div>
-          <div className="flex h-8 items-center gap-2 rounded-full border border-[var(--line)] bg-white/70 px-2.5" title={`${stats?.xp ?? 0} XP · level ${stats?.level ?? 1}`}>
+          <div className="flex h-8 items-center gap-2 rounded-full border border-[var(--line)] bg-white/70 px-2.5" title={`${stats?.xp ?? 0} XP · level ${stats?.level ?? 1}`} aria-label={`${stats?.xp ?? 0} XP, level ${stats?.level ?? 1}`} role="img">
             <BoltIcon className="h-3.5 w-3.5 text-[var(--accent)]" />
             <span className="text-xs font-semibold tabular-nums text-stone-700">{stats?.xp ?? 0}</span>
             <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-stone-200 sm:block">
@@ -40,21 +40,21 @@ export default function Header({ stats, onOpenSettings, onOpenInterests }: Heade
           <button
             type="button"
             onClick={onOpenInterests}
-            className="relative grid h-8 w-8 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800"
-            aria-label="Open interest inbox"
+            className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800"
+            aria-label={`Open interest inbox${stats?.unsentInterests ? `, ${stats.unsentInterests} waiting` : ""}`}
             title="Interest inbox"
           >
             <InboxIcon className="h-4 w-4" />
             {(stats?.unsentInterests ?? 0) > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent)] px-1 text-[9px] font-semibold leading-none text-white">
-                {stats?.unsentInterests}
+              <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent)] px-1 text-[9px] font-semibold leading-none text-white">
+                {(stats?.unsentInterests ?? 0) > 99 ? "99+" : stats?.unsentInterests}
               </span>
             )}
           </button>
-          <Link href="/graph" className="grid h-8 w-8 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800" aria-label="Open connectome" title="Connectome">
+          <Link href="/graph" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800" aria-label="Open connectome" title="Connectome">
             <GraphIcon className="h-4 w-4" />
           </Link>
-          <button type="button" onClick={onOpenSettings} className="grid h-8 w-8 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800" aria-label="Open settings" title="Settings">
+          <button type="button" onClick={onOpenSettings} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 transition hover:bg-white/80 hover:text-stone-800" aria-label="Open settings" title="Settings">
             <SettingsIcon className="h-4 w-4" />
           </button>
         </div>

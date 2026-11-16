@@ -47,8 +47,10 @@ test("gate cannot be scrolled past and feed resumes after a wrong answer", async
 
   await gate.getByRole("button", { name: "Start action potential" }).click();
   for (let index = 0; index < 3; index++) {
+    // Wait for the question itself: right after "Start" the h2 is still the
+    // intro heading while /api/quiz/start is in flight.
+    await expect(gate.locator("button.option-button").first()).toBeEnabled();
     const promptElement = gate.locator("h2");
-    await expect(promptElement).toBeVisible();
     const prompt = (await promptElement.textContent())?.trim() ?? "";
     const correct = questions.get(prompt);
     expect(correct, `question "${prompt}" should come from a seen note`).toBeTruthy();
@@ -81,8 +83,10 @@ test("continue reading scrolls past the finished gate", async ({ page }) => {
 
   await gate.getByRole("button", { name: "Start action potential" }).click();
   for (let index = 0; index < 3; index++) {
+    // Wait for the question itself: right after "Start" the h2 is still the
+    // intro heading while /api/quiz/start is in flight.
+    await expect(gate.locator("button.option-button").first()).toBeEnabled();
     const promptElement = gate.locator("h2");
-    await expect(promptElement).toBeVisible();
     const prompt = (await promptElement.textContent())?.trim() ?? "";
     const correct = questions.get(prompt);
     expect(correct, `question "${prompt}" should come from a seen note`).toBeTruthy();

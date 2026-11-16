@@ -205,6 +205,7 @@ function publicQuiz(attempt: QuizAttempt): PublicQuizAttempt {
     total: attempt.questions.length,
     questions: attempt.questions.map((question) => ({
       key: question.key,
+      noteId: question.noteId,
       noteTitle: question.noteTitle,
       prompt: question.prompt,
       options: question.optionOrder.map((index) => question.options[index]),

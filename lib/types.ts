@@ -220,6 +220,8 @@ export interface AppState {
 
 export interface PublicQuizQuestion {
   key: string;
+  // Which note the question came from, so a highlight can be attributed to it.
+  noteId: string;
   prompt: string;
   options: string[];
   noteTitle: string;

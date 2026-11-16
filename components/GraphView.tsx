@@ -45,6 +45,26 @@ function hash(input: string): number {
   return value >>> 0;
 }
 
+interface ViewBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const FULL_VIEW: ViewBox = { x: 0, y: 0, width: 900, height: 660 };
+
+/** Crop the canvas to the nodes (plus room for labels, which extend right). */
+function fitView(positions: Record<string, Point>): ViewBox {
+  const points = Object.values(positions);
+  if (points.length === 0) return FULL_VIEW;
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const x = Math.min(...xs) - 24;
+  const y = Math.min(...ys) - 24;
+  return { x, y, width: Math.max(...xs) + 140 - x, height: Math.max(...ys) + 30 - y };
+}
+
 function layout(nodes: GraphNodeView[], domains: string[]): Record<string, Point> {
   const width = 900;
   const height = 660;
@@ -62,7 +82,9 @@ function layout(nodes: GraphNodeView[], domains: string[]): Record<string, Point
     const list = byDomain.get(domain) ?? [];
     const domainAngle = (domainIndex / Math.max(1, domainList.length)) * Math.PI * 2 - Math.PI / 2;
     const cluster = { x: center.x + Math.cos(domainAngle) * clusterRadius, y: center.y + Math.sin(domainAngle) * clusterRadius };
-    const localRadius = Math.min(125, 48 + list.length * 9);
+    // One domain has the whole canvas to itself, so let a large vault spread out
+    // instead of piling every label on top of each other in a 125-unit circle.
+    const localRadius = domainList.length <= 1 ? Math.min(300, 48 + Math.sqrt(list.length) * 30) : Math.min(125, 48 + list.length * 9);
     list.forEach((node, nodeIndex) => {
       const jitter = (hash(node.id) % 1000) / 1000;
       const angle = (nodeIndex / Math.max(1, list.length)) * Math.PI * 2 + jitter * 0.8 + domainIndex * 0.4;
@@ -97,6 +119,7 @@ export default function GraphView() {
   }, []);
 
   const positions = useMemo(() => (data ? layout(data.nodes, data.domains) : {}), [data]);
+  const view = useMemo(() => fitView(positions), [positions]);
   const seenCount = data?.nodes.filter((node) => node.seen).length ?? 0;
   const mastered = data?.nodes.filter((node) => node.mastery >= 0.6).length ?? 0;
   const color = (node: GraphNodeView) => {
@@ -110,11 +133,11 @@ export default function GraphView() {
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[rgba(247,244,238,0.85)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-[1000px] items-center gap-2 px-3 sm:px-5">
-          <Link href="/" className="inline-flex items-center gap-1.5 rounded-lg px-1 text-[12.5px] font-medium text-stone-500 transition hover:text-stone-900">
+          <Link href="/" className="-ml-1 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-stone-500 transition hover:text-stone-900">
             <ArrowLeftIcon className="h-4 w-4" />Feed
           </Link>
-          <span className="ml-2 font-serif text-[17px] font-semibold tracking-tight text-stone-900">Connectome</span>
-          <div className="ml-auto flex items-center gap-3 text-[11px] text-stone-400">
+          <span className="ml-1 font-serif text-[17px] font-semibold tracking-tight text-stone-900">Connectome</span>
+          <div className="ml-auto flex items-center gap-3 text-[11px] text-stone-500">
             <span className="tabular-nums">{seenCount} seen</span>
             <span className="tabular-nums">{mastered} high plasticity</span>
           </div>
@@ -122,11 +145,11 @@ export default function GraphView() {
       </header>
 
       <main className="mx-auto max-w-[1000px] px-3 py-4 sm:px-5">
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-stone-400">
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-stone-500">
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-stone-300" /> Unseen</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Seen, building</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" /> High plasticity</span>
-          <span className="ml-auto">Thicker lines = stronger link · click a node to read</span>
+          <span className="sm:ml-auto">Thicker lines = stronger link · tap a node to read</span>
         </div>
 
         {error && <div className="rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-[12.5px] text-red-700">{error}</div>}
@@ -134,14 +157,14 @@ export default function GraphView() {
 
         {data && (
           <div className="overflow-hidden rounded-3xl border border-[var(--line)] bg-white/45 shadow-sm">
-            <svg viewBox="0 0 900 660" className="h-auto w-full" role="img" aria-label="Connectome of vault notes">
+            <svg viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} className="h-auto w-full" role="group" aria-label="Connectome of vault notes">
               <defs>
                 <radialGradient id="graph-glow" cx="50%" cy="40%" r="65%">
                   <stop offset="0%" stopColor="#14746f" stopOpacity="0.07" />
                   <stop offset="100%" stopColor="#14746f" stopOpacity="0" />
                 </radialGradient>
               </defs>
-              <rect width="900" height="660" fill="url(#graph-glow)" />
+              <rect x={view.x} y={view.y} width={view.width} height={view.height} fill="url(#graph-glow)" />
               {data.edges.map((edge, index) => {
                 const from = positions[edge.from];
                 const to = positions[edge.to];
@@ -160,13 +183,20 @@ export default function GraphView() {
                     onMouseEnter={() => setHovered(node.id)}
                     onMouseLeave={() => setHovered(null)}
                     onClick={() => setSelected(node.id)}
-                    className="cursor-pointer"
+                    onFocus={() => setHovered(node.id)}
+                    onBlur={() => setHovered(null)}
+                    className="cursor-pointer outline-none"
                     role="button"
                     tabIndex={0}
+                    aria-label={`${node.title}, ${domainLabel(node.domain)}${node.seen ? "" : ", unseen"}`}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") setSelected(node.id);
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      event.preventDefault();
+                      setSelected(node.id);
                     }}
                   >
+                    {/* Invisible, finger-sized hit area around the dot. */}
+                    <circle r={16} fill="transparent" />
                     <circle r={node.isConcept ? 9 : 7} fill={color(node)} stroke={isHovered ? "#0d4f4b" : "#ffffff"} strokeWidth={isHovered ? 2.5 : 1.8} opacity={node.seen ? 1 : 0.85} />
                     {node.mastery >= 0.6 && <circle r={13} fill="none" stroke="#14746f" strokeOpacity="0.25" strokeWidth="1" />}
                     <text x={12} y={3.5} fontSize={9.5} fill={node.seen ? "#44403c" : "#a8a29e"} className="select-none">{node.title.length > 26 ? `${node.title.slice(0, 25)}…` : node.title}</text>
@@ -178,10 +208,10 @@ export default function GraphView() {
           </div>
         )}
 
-        <p className="px-1 pt-3 text-[10.5px] leading-relaxed text-stone-400">The connectome is generated from <code>[[wikilinks]]</code> in your vault. Unseen nodes are grey; colour shifts toward teal as plasticity grows.</p>
+        <p className="px-1 pt-3 text-[10.5px] leading-relaxed text-stone-500">The connectome is generated from <code>[[wikilinks]]</code> in your vault. Unseen nodes are grey; colour shifts toward teal as plasticity grows.</p>
       </main>
 
-      {selected && <NoteModal key={selected} noteId={selected} onClose={() => setSelected(null)} onOpenNote={(id) => setSelected(id)} />}
+      {selected && <NoteModal noteId={selected} onClose={() => setSelected(null)} onOpenNote={(id) => setSelected(id)} />}
     </div>
   );
 }

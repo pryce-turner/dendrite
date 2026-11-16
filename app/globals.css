@@ -21,7 +21,10 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+/* No global scroll-behavior: smooth. Every programmatic scroll in the app
+   states its behaviour, and a global smooth default turns any corrective
+   scrollTo into a slow drag that fights touch scrolling on phones. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 body {
   min-height: 100dvh;
@@ -44,7 +47,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   background: var(--card);
   border: 1px solid var(--line);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 10px 30px -24px rgba(28, 25, 23, 0.35);
-  backdrop-filter: blur(8px);
+  /* No backdrop-filter: behind a card there is only the page background, so a
+     blur per card bought nothing visible and cost a composited layer each,
+     which made long feeds janky to scroll on phones. */
 }
 
 .gate-card {
@@ -75,7 +80,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   color: #44403c;
   transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
 }
-.chip:hover { border-color: rgba(20, 116, 111, 0.4); background: rgba(20, 116, 111, 0.07); }
+/* Comfortable tap target on touch screens without changing the desktop look. */
+@media (pointer: coarse) { .chip { min-height: 2.25rem; padding: 0.4rem 0.75rem; font-size: 0.8125rem; } }
+@media (hover: hover) { .chip:hover { border-color: rgba(20, 116, 111, 0.4); background: rgba(20, 116, 111, 0.07); } }
 .chip:active { transform: scale(0.98); }
 
 .option-button { transition: border-color 120ms ease, background 120ms ease, transform 120ms ease; }

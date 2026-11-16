@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { PublicQuizAttempt, Stats } from "@/lib/types";
 import { postJson } from "./api";
+import { HighlightBar, HighlightNotice, useHighlight } from "./Highlight";
 import { BoltIcon, CheckIcon, FlameIcon, LockIcon, XIcon } from "./icons";
 
 interface Feedback {
@@ -55,6 +56,7 @@ export default function QuizCard({ quiz, onStats, onComplete, onContinue, stats 
   const question = attempt?.questions[index];
   const total = attempt?.total ?? 0;
   const answered = attempt?.answeredCount ?? 0;
+  const { contentRef, selectedText, saving, notice, save, clear } = useHighlight(question?.noteId, onStats, phase === "active");
 
   async function finish(current: PublicQuizAttempt) {
     setPhase("finishing");
@@ -80,6 +82,7 @@ export default function QuizCard({ quiz, onStats, onComplete, onContinue, stats 
       onStats(data.stats);
       setSelectedIndex(null);
       setFeedback(null);
+      clear();
       if (data.quiz.answeredCount >= data.quiz.total) {
         await finish(data.quiz);
         return;
@@ -118,6 +121,8 @@ export default function QuizCard({ quiz, onStats, onComplete, onContinue, stats 
 
   function next() {
     if (!attempt || !feedback) return;
+    // A held selection belongs to the note of the question being left behind.
+    clear();
     if (index + 1 < total) {
       setIndex(index + 1);
       setFeedback(null);
@@ -180,7 +185,7 @@ export default function QuizCard({ quiz, onStats, onComplete, onContinue, stats 
           <button type="button" onClick={() => onContinue(sectionRef.current)} className="mt-4 inline-flex h-10 items-center justify-center rounded-xl bg-[var(--accent)] px-4 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[var(--accent-ink)]">Continue reading</button>
         </div>
       ) : (
-        <div className="px-4 py-4 sm:px-5">
+        <div ref={contentRef} className="px-4 py-4 sm:px-5">
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1">
               {(attempt?.questions ?? []).map((item, dotIndex) => (
@@ -210,11 +215,13 @@ export default function QuizCard({ quiz, onStats, onComplete, onContinue, stats 
               {feedback.explanation && <p className="mt-1 text-[12px] leading-relaxed text-stone-500">{feedback.explanation}</p>}
             </div>
           )}
+          <HighlightBar text={selectedText} saving={saving} onSave={save} onClear={clear} />
           <div className="mt-3 flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-[10.5px] text-stone-400"><LockIcon className="h-3 w-3" /> Feed locked until you finish</span>
             {feedback && <button type="button" onClick={next} className="ml-auto inline-flex h-9 items-center justify-center rounded-xl bg-[var(--accent)] px-3.5 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[var(--accent-ink)]">{index + 1 < total ? "Next question" : "See results"}</button>}
           </div>
           {phase === "finishing" && <p className="pulse-soft mt-2 text-[11.5px] text-[var(--accent-ink)]">Saving your review…</p>}
+          <HighlightNotice notice={notice} />
           {stats && <span className="sr-only" aria-live="polite">Level {stats.level}, {stats.xp} XP, {stats.streak} day streak</span>}
         </div>
       )}

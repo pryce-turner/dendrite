@@ -169,6 +169,9 @@ The app re-indexes on each request, so new valid notes appear without a restart.
 
 - Open an idea, select any key point or deep-dive text, and click **Save
   highlight**.
+- The same works inside an action potential: select the question, an option, or
+  the answer explanation and save it. Highlights are attributed to the note the
+  question came from, so they land in the inbox like any other.
 - **Make card** creates a short interest card linked to the current idea.
 - Open the **interest inbox** from the header and click **Send to Hermes**.
 - Sends are written to `data/handoff/interests-<timestamp>.md` and marked as
@@ -238,8 +241,9 @@ Core logic in `lib/` is pure or injectable: clocks are explicit, feed randomness
 uses a seeded RNG, and FSRS fuzz is disabled for deterministic tests. State is
 JSON under `data/` (gitignored), written atomically through a serialized
 read-modify-write queue. The server composes feed pages so quiz insertion, cursor
-movement, and gate persistence survive refreshes. The client also clamps scrolling
-while an action potential is pending.
+movement, and gate persistence survive refreshes. While an action potential is
+pending nothing is rendered below the gate, so the page simply ends there; there
+is no JavaScript scroll clamp to fight touch scrolling on phones.
 
 ## API
 

@@ -53,13 +53,16 @@ export default function FeedApp() {
   const [interestsOpen, setInterestsOpen] = useState(false);
   const [noteId, setNoteId] = useState<string | null>(null);
 
-  const inFlight = useRef(false);
+  // The page request in flight, so overlapping callers can wait for it.
+  const inFlight = useRef<Promise<void> | null>(null);
   const seenInFlight = useRef(new Set<string>());
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  const loadMore = useCallback(async (reset = false) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
+  const loadMore = useCallback(async (reset = false): Promise<void> => {
+    // Callers join the request already running instead of issuing another.
+    // Never queue a second one: each GET /api/feed advances the server-side
+    // cursor, so an extra fetch (e.g. StrictMode's double mount) eats a page.
+    if (inFlight.current) return inFlight.current;
     if (reset) {
       setItems([]);
       setExpanded(new Set());
@@ -69,20 +72,28 @@ export default function FeedApp() {
       setLoading(true);
     } else setLoadingMore(true);
 
+    const run = (async () => {
+      try {
+        const data = await api<FeedResponse>("/api/feed?limit=8");
+        setStats(data.stats);
+        setSettings(data.settings);
+        setDomains(data.domains);
+        setLocked(data.locked);
+        setHasMore(data.hasMore);
+        setError(null);
+        setItems((previous) => (reset ? data.items : mergeItems(previous, data.items)));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not load the feed");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    })();
+    inFlight.current = run;
     try {
-      const data = await api<FeedResponse>("/api/feed?limit=8");
-      setStats(data.stats);
-      setSettings(data.settings);
-      setDomains(data.domains);
-      setLocked(data.locked);
-      setHasMore(data.hasMore);
-      setItems((previous) => (reset ? data.items : mergeItems(previous, data.items)));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load the feed");
+      await run;
     } finally {
-      inFlight.current = false;
-      setLoading(false);
-      setLoadingMore(false);
+      if (inFlight.current === run) inFlight.current = null;
     }
   }, []);
 
@@ -91,7 +102,9 @@ export default function FeedApp() {
   }, [loadMore]);
 
   useEffect(() => {
-    if (locked || !hasMore || loading) return;
+    // Stop auto-loading after a failure; otherwise the observer re-fires on every
+    // render and hammers the API. "Try again" resumes it.
+    if (locked || !hasMore || loading || error) return;
     const element = sentinelRef.current;
     if (!element) return;
     const observer = new IntersectionObserver(
@@ -102,30 +115,12 @@ export default function FeedApp() {
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [locked, hasMore, loading, loadingMore, items.length, loadMore]);
+  }, [locked, hasMore, loading, loadingMore, error, items.length, loadMore]);
 
-  useEffect(() => {
-    if (!locked) return;
-    let raf = 0;
-    const clamp = () => {
-      raf = 0;
-      const gate = document.querySelector<HTMLElement>('[data-gate="true"]');
-      if (!gate) return;
-      const rect = gate.getBoundingClientRect();
-      const absoluteBottom = rect.bottom + window.scrollY;
-      const maxScroll = Math.max(0, absoluteBottom - window.innerHeight + 84);
-      if (window.scrollY > maxScroll) window.scrollTo({ top: maxScroll, behavior: "auto" });
-    };
-    const onScroll = () => {
-      if (!raf) raf = window.requestAnimationFrame(clamp);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (raf) window.cancelAnimationFrame(raf);
-    };
-  }, [locked, items.length]);
+  // No scroll clamp while locked: the server sends nothing after the gate, and
+  // the footer is hidden, so the page simply ends below it. (A scroll listener
+  // that called scrollTo fought touch momentum on phones: the page would stop,
+  // then ease back up because html had scroll-behavior: smooth.)
 
   const markSeen = useCallback(async (id: string) => {
     if (seenInFlight.current.has(id)) return;
@@ -150,12 +145,12 @@ export default function FeedApp() {
       setExpanded((previous) => {
         const next = new Set(previous);
         if (next.has(ideaId)) next.delete(ideaId);
-        else {
-          next.add(ideaId);
-          if (!seen) void markSeen(ideaId);
-        }
+        else next.add(ideaId);
         return next;
       });
+      // Only an unseen idea can be toggled with seen=false, and expanding is the
+      // only way that happens (markSeen flips it optimistically).
+      if (!seen) void markSeen(ideaId);
     },
     [markSeen],
   );
@@ -183,9 +178,7 @@ export default function FeedApp() {
 
   const continueReading = useCallback(
     (gate: HTMLElement | null) => {
-      // Scroll to the first idea *after* the finished gate. The gate itself
-      // stays in the DOM, so scrolling relative to the gate (or querying
-      // [data-gate="true"]) lands on a position the lock clamp then undoes.
+      // Scroll to the first idea *after* the finished gate, which stays in the DOM.
       const scrollToNextIdea = (): boolean => {
         if (!gate) return false;
         for (const idea of document.querySelectorAll<HTMLElement>('[data-testid="idea-post"]')) {
@@ -200,8 +193,8 @@ export default function FeedApp() {
       };
 
       if (scrollToNextIdea()) return;
-      // Nothing follows the gate yet — the next page is still in flight, so any
-      // scroll now would be clamped to the current position. Load, then scroll.
+      // Nothing follows the gate yet — the next page may still be in flight
+      // (loadMore joins it), so wait for it and then scroll.
       void loadMore(false).then(() => {
         window.requestAnimationFrame(() => {
           if (scrollToNextIdea()) return;
@@ -222,13 +215,13 @@ export default function FeedApp() {
     : domains.map(domainLabel).join(" + ");
 
   return (
-    <div className="min-h-dvh pb-28">
+    <div className={`min-h-dvh ${locked ? "pb-[calc(6rem+env(safe-area-inset-bottom))]" : "pb-[max(2.5rem,env(safe-area-inset-bottom))]"}`}>
       <Header stats={stats} onOpenSettings={() => setSettingsOpen(true)} onOpenInterests={() => setInterestsOpen(true)} />
       <main className="mx-auto w-full max-w-[680px] px-3 pb-6 pt-3 sm:px-5">
-        <div className="flex items-center gap-2 pb-3 pl-0.5 text-[11px] text-stone-400">
-          <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]/70" />{activeDomainText || "Loading domains…"}</span>
-          <span className="text-stone-300">/</span>
-          <span>Action potential every {settings?.quizEvery ?? 5} ideas</span>
+        <div className="flex items-center gap-2 pb-3 pl-0.5 text-[11px] text-stone-500">
+          <span className="inline-flex min-w-0 items-center gap-1.5"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]/70" /><span className="truncate">{activeDomainText || "Loading domains…"}</span></span>
+          <span className="text-stone-300" aria-hidden>/</span>
+          <span className="shrink-0">Action potential every {settings?.quizEvery ?? 5} ideas</span>
           <span className="ml-auto hidden items-center gap-1 sm:inline-flex"><span className="tabular-nums">{stats?.seenCount ?? 0}</span> seen</span>
         </div>
 
@@ -238,7 +231,7 @@ export default function FeedApp() {
             if (item.type === "idea") {
               return (
                 <PostCard
-                  key={`idea-${item.idea.id}-${index}`}
+                  key={`idea-${item.idea.id}`}
                   idea={item.idea}
                   expanded={expanded.has(item.idea.id)}
                   onToggle={() => toggleIdea(item.idea.id, item.idea.seen)}
@@ -273,20 +266,21 @@ export default function FeedApp() {
         </div>
 
         {error && (
-          <div className="mt-4 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-[12.5px] text-red-700">
+          <div role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50/80 px-4 py-3 text-[12.5px] text-red-700">
             <p>{error}</p>
-            <button type="button" onClick={() => void loadMore(true)} className="mt-2 rounded-lg border border-red-200 bg-white/70 px-2.5 py-1 text-[11.5px] font-medium">Try again</button>
+            {/* Keep what is already on screen; only start over if nothing loaded. */}
+            <button type="button" onClick={() => void loadMore(items.length === 0)} className="mt-2 h-9 rounded-lg border border-red-200 bg-white/70 px-3 text-[12px] font-medium">Try again</button>
           </div>
         )}
 
-        {!locked && hasMore && (
+        {!locked && hasMore && !loading && !error && (
           <div ref={sentinelRef} className="flex flex-col items-center gap-2 py-8">
             {loadingMore ? (
               <div className="flex items-center gap-2 text-[12px] text-stone-400"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent)]" />Finding the next ideas…</div>
             ) : (
-              <button type="button" onClick={() => void loadMore(false)} className="rounded-full border border-[var(--line)] bg-white/60 px-3.5 py-1.5 text-[11.5px] font-medium text-stone-500 transition hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]">Load more ideas</button>
+              <button type="button" onClick={() => void loadMore(false)} className="h-9 rounded-full border border-[var(--line)] bg-white/60 px-4 text-[12px] font-medium text-stone-500 transition hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]">Load more ideas</button>
             )}
-            <span className="text-[10.5px] text-stone-300">Keep scrolling — it never ends until you have seen it all.</span>
+            <span className="text-[10.5px] text-stone-400">Keep scrolling — it never ends until you have seen it all.</span>
           </div>
         )}
 
@@ -297,21 +291,24 @@ export default function FeedApp() {
           </div>
         )}
 
-        <footer className="pt-8 text-center text-[10.5px] leading-relaxed text-stone-300">
-          Read-only Obsidian vault · FSRS review state lives in <code>data/</code>
-          <br />No comments, no votes, no outrage. Just ideas.
-        </footer>
+        {/* Hidden while locked so there is nothing to scroll to past the gate. */}
+        {!locked && (
+          <footer className="pt-8 text-center text-[10.5px] leading-relaxed text-stone-400">
+            Read-only Obsidian vault · FSRS review state lives in <code>data/</code>
+            <br />No comments, no votes, no outrage. Just ideas.
+          </footer>
+        )}
       </main>
 
       {locked && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--accent)]/20 bg-[rgba(247,244,238,0.94)] px-3 py-2.5 backdrop-blur-xl">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--accent)]/20 bg-[rgba(247,244,238,0.96)] px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur-xl">
           <div className="mx-auto flex max-w-[680px] items-center gap-2">
             <span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--accent)]/10 text-[var(--accent-ink)]"><LockIcon className="h-3.5 w-3.5" /></span>
             <div className="min-w-0">
               <p className="truncate text-[12px] font-semibold text-stone-800">Action potential required to continue</p>
-              <p className="truncate text-[10.5px] text-stone-400">The feed is paused until you complete this action potential.</p>
+              <p className="truncate text-[10.5px] text-stone-500">The feed is paused until you complete this action potential.</p>
             </div>
-            <button type="button" onClick={scrollToGate} className="ml-auto shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[11.5px] font-semibold text-white">Start action potential</button>
+            <button type="button" onClick={scrollToGate} className="ml-auto h-9 shrink-0 rounded-lg bg-[var(--accent)] px-3 text-[12px] font-semibold text-white">Start action potential</button>
           </div>
         </div>
       )}
@@ -334,13 +331,9 @@ export default function FeedApp() {
 
       {noteId && (
         <NoteModal
-          key={noteId}
           noteId={noteId}
           onClose={() => setNoteId(null)}
-          onOpenNote={(id) => {
-            setNoteId(id);
-            void markSeen(id);
-          }}
+          onOpenNote={openNote}
         />
       )}
     </div>
