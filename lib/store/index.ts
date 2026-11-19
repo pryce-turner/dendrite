@@ -22,6 +22,7 @@ export function emptyState(config: AppConfig, now = new Date()): AppState {
       order: [],
       cursor: 0,
       servedSinceQuiz: 0,
+      batch: [],
       resurface: [],
       domainsSignature: "",
       vaultSignature: "",
@@ -40,6 +41,17 @@ function ensureDir(): void {
   fs.mkdirSync(dataDir(), { recursive: true });
 }
 
+function normalizeFeed(base: AppState["feed"], parsed: Partial<AppState["feed"]> | undefined): AppState["feed"] {
+  const feed = { ...base, ...(parsed ?? {}) };
+  if (!Array.isArray(parsed?.batch)) {
+    // State from before batches were tracked: the ideas served since the last
+    // gate sit just behind the cursor (skipped seen ones make this approximate).
+    const count = Math.max(0, Math.min(feed.servedSinceQuiz, feed.cursor));
+    feed.batch = feed.order.slice(feed.cursor - count, feed.cursor);
+  }
+  return feed;
+}
+
 function normalizeState(parsed: Partial<AppState>, config: AppConfig): AppState {
   const base = emptyState(config);
   return {
@@ -51,7 +63,7 @@ function normalizeState(parsed: Partial<AppState>, config: AppConfig): AppState 
     reviews: parsed.reviews ?? [],
     interests: parsed.interests ?? [],
     quiz: { pending: parsed.quiz?.pending ?? null },
-    feed: { ...base.feed, ...(parsed.feed ?? {}) },
+    feed: normalizeFeed(base.feed, parsed.feed),
     streak: {
       current: parsed.streak?.current ?? base.streak.current,
       longest: parsed.streak?.longest ?? base.streak.longest,

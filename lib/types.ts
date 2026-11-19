@@ -192,6 +192,9 @@ export interface FeedRuntimeState {
   order: string[];
   cursor: number;
   servedSinceQuiz: number;
+  /** Ideas served since the last completed action potential, in order. A fresh
+   *  session re-serves them so the gate never shows up on its own. */
+  batch: string[];
   resurface: string[];
   domainsSignature: string;
   vaultSignature: string;

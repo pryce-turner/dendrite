@@ -3,8 +3,12 @@ services:
   dendrite:
     build:
       context: .
+      pull: true
     # No image reference: Compose builds locally instead of trying to pull
-    # an unpublished "dendrite" image from Docker Hub.
+    # an unpublished "dendrite" image from Docker Hub. pull_policy: build makes
+    # every `up` rebuild from the checked-out code; without it `up` keeps
+    # running the old image and code changes never go live.
+    pull_policy: build
     restart: unless-stopped
     ports:
       - 30175:3000

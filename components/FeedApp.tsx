@@ -74,7 +74,8 @@ export default function FeedApp() {
 
     const run = (async () => {
       try {
-        const data = await api<FeedResponse>("/api/feed?limit=8");
+        // A reset is a fresh session: the server re-serves this round's ideas.
+        const data = await api<FeedResponse>(`/api/feed?limit=8${reset ? "&resume=1" : ""}`);
         setStats(data.stats);
         setSettings(data.settings);
         setDomains(data.domains);

@@ -81,7 +81,10 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
     feed.order = rankIds(candidates, state, vault, `${state.createdAt}:${activeKey}:${vault.signature}`);
     feed.cursor = 0;
     feed.resurface = [];
-    if (!state.quiz.pending) feed.servedSinceQuiz = 0;
+    if (!state.quiz.pending) {
+      feed.servedSinceQuiz = 0;
+      feed.batch = [];
+    }
     feed.domainsSignature = activeKey;
     feed.vaultSignature = vault.signature;
     return true;
@@ -264,7 +267,13 @@ function buildQuizAttempt(input: {
   };
 }
 
-export async function getFeedPage(limit: number): Promise<FeedResponse> {
+/**
+ * Serve the next page. `resume` is a fresh session (page load, restart): it
+ * first re-serves the ideas handed out since the last completed action
+ * potential, so a reopened app shows them again above the gate instead of a
+ * bare gate — those ideas already count toward it and were likely never read.
+ */
+export async function getFeedPage(limit: number, options: { resume?: boolean } = {}): Promise<FeedResponse> {
   const { config, vault } = getSnapshot();
   const now = new Date();
   const safeLimit = Math.max(1, Math.min(30, Math.floor(limit || 8)));
@@ -289,10 +298,16 @@ export async function getFeedPage(limit: number): Promise<FeedResponse> {
 
     const items: FeedItem[] = [];
     let locked = false;
-    for (const id of plan.ideaIds) {
+    const active = new Set(draft.settings.activeDomains);
+    const served = new Set<string>();
+    const replay = options.resume ? draft.feed.batch.filter((id) => !plan.ideaIds.includes(id)) : [];
+    for (const id of [...replay, ...plan.ideaIds]) {
       const note = vault.byId[id];
-      if (note) items.push({ type: "idea", idea: toFeedIdea(note, draft, vault) });
+      if (!note || served.has(id) || !active.has(note.domain)) continue;
+      served.add(id);
+      items.push({ type: "idea", idea: toFeedIdea(note, draft, vault) });
     }
+    draft.feed.batch.push(...plan.ideaIds.filter((id) => !draft.feed.batch.includes(id)));
     if (plan.ideaIds.length > 0) draft.feed.lastServedAt = now.toISOString();
 
     if (plan.gate) {
@@ -387,8 +402,17 @@ export async function startQuiz(): Promise<{ quiz: PublicQuizAttempt; stats: Sta
   const { config, vault } = getSnapshot();
   const now = new Date();
   const { result } = await updateState(config, (draft) => {
-    if (draft.quiz.pending) {
-      return { quiz: publicQuiz(draft.quiz.pending), stats: computeStats(draft, config, now) };
+    const pending = draft.quiz.pending;
+    if (pending && pending.answers.length > 0) {
+      return { quiz: publicQuiz(pending), stats: computeStats(draft, config, now) };
+    }
+    if (pending) {
+      // The gate is created when its page is served, before the reader has
+      // opened any of the ideas above it. Pick the questions now, so they cover
+      // what was actually read. Keep the id: the feed already knows it.
+      const fresh = buildQuizAttempt({ state: draft, vault, config, now });
+      if (fresh) draft.quiz.pending = { ...fresh, id: pending.id, createdAt: pending.createdAt };
+      return { quiz: publicQuiz(draft.quiz.pending!), stats: computeStats(draft, config, now) };
     }
     if (draft.feed.servedSinceQuiz >= draft.settings.quizEvery) {
       const attempt = buildQuizAttempt({ state: draft, vault, config, now });
@@ -497,6 +521,7 @@ export async function completeQuiz(input: { quizId: string }): Promise<{
     attempt.completedAt = now.toISOString();
     draft.quiz.pending = null;
     draft.feed.servedSinceQuiz = 0;
+    draft.feed.batch = [];
     draft.streak = applyStreakActivity(draft.streak, now, config);
     return {
       score,
@@ -556,7 +581,10 @@ export async function updateSettings(input: {
     draft.feed.order = [];
     draft.feed.cursor = 0;
     draft.feed.resurface = [];
-    if (!draft.quiz.pending) draft.feed.servedSinceQuiz = 0;
+    if (!draft.quiz.pending) {
+      draft.feed.servedSinceQuiz = 0;
+      draft.feed.batch = [];
+    }
     draft.feed.domainsSignature = "";
     return {
       settings: draft.settings,
@@ -571,7 +599,10 @@ export async function resurfaceWeakest(limit = 5): Promise<{ resurfaced: FeedRel
   return updateState(config, (draft) => {
     const weakest = weakestIdeas(draft, vault, Math.max(1, Math.min(20, limit)));
     draft.feed.resurface = weakest.map((idea) => idea.id);
-    if (!draft.quiz.pending) draft.feed.servedSinceQuiz = 0;
+    if (!draft.quiz.pending) {
+      draft.feed.servedSinceQuiz = 0;
+      draft.feed.batch = [];
+    }
     return { resurfaced: weakest, stats: computeStats(draft, config) };
   }).then(({ result }) => result);
 }

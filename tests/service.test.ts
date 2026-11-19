@@ -141,6 +141,36 @@ describe("feed service", () => {
     expect(resumed.locked).toBe(false);
   });
 
+  it("a fresh session re-serves this round's ideas above the gate", async () => {
+    setupVault();
+    await markSeen("note-0");
+    const first = await getFeedPage(8);
+    const firstIdeas = first.items.flatMap((item) => (item.type === "idea" ? [item.idea.id] : []));
+    expect(firstIdeas).toHaveLength(5);
+
+    resetStoreForTests();
+    const reopened = await getFeedPage(8, { resume: true });
+    expect(reopened.locked).toBe(true);
+    expect(reopened.items.flatMap((item) => (item.type === "idea" ? [item.idea.id] : []))).toEqual(firstIdeas);
+    expect(reopened.items.at(-1)?.type).toBe("quiz");
+
+    // The questions are picked when the action potential starts, so ideas read
+    // after the gate was served can be asked about.
+    for (const id of firstIdeas) await markSeen(id);
+    const started = await startQuiz();
+    expect(started.quiz.id).toBe(reopened.items.at(-1)?.type === "quiz" ? (reopened.items.at(-1) as { quizId: string }).quizId : "");
+    for (let index = 0; index < started.quiz.total; index++) {
+      await answerQuiz({ quizId: started.quiz.id, questionIndex: index, selectedIndex: 0, elapsedMs: 1200 });
+    }
+    await completeQuiz({ quizId: started.quiz.id });
+
+    // Completing clears the round: reopening doesn't bring back its ideas.
+    resetStoreForTests();
+    const after = await getFeedPage(8, { resume: true });
+    const afterIdeas = after.items.flatMap((item) => (item.type === "idea" ? [item.idea.id] : []));
+    expect(afterIdeas.some((id) => firstIdeas.includes(id))).toBe(false);
+  });
+
   it("recovers when the cursor is at the end but unseen ideas remain", async () => {
     const root = setupVault(9);
     await markSeen("note-0");
