@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "../config";
-import type { AppConfig, AppState } from "../types";
+import type { AppConfig, AppState, QuizAnswerRecord, QuizAttempt, QuizQuestionSnapshot } from "../types";
 
 export function emptyState(config: AppConfig, now = new Date()): AppState {
   return {
@@ -15,6 +15,7 @@ export function emptyState(config: AppConfig, now = new Date()): AppState {
     },
     seen: {},
     cards: {},
+    cardEdits: {},
     reviews: [],
     interests: [],
     quiz: { pending: null },
@@ -52,6 +53,57 @@ function normalizeFeed(base: AppState["feed"], parsed: Partial<AppState["feed"]>
   return feed;
 }
 
+interface LegacySnapshot {
+  key: string;
+  noteId: string;
+  noteTitle: string;
+  prompt?: string;
+  options?: string[];
+  correctIndex?: number;
+  explanation?: string | null;
+  front?: string;
+  back?: string;
+  origin?: QuizQuestionSnapshot["origin"];
+  edited?: boolean;
+}
+
+interface LegacyAnswer {
+  key: string;
+  rating: number;
+  recalled?: boolean;
+  correct?: boolean;
+  answeredAt: string;
+  elapsedMs: number;
+}
+
+/** A gate pending from the multiple-choice days: show its questions as cards. */
+function normalizePending(pending: QuizAttempt | null): QuizAttempt | null {
+  if (!pending) return null;
+  const questions = (pending.questions as LegacySnapshot[]).map((question): QuizQuestionSnapshot => {
+    if (question.front !== undefined && question.back !== undefined) {
+      return { ...question, front: question.front, back: question.back, origin: question.origin ?? "card", edited: question.edited ?? false };
+    }
+    const answer = question.options?.[question.correctIndex ?? 0] ?? "";
+    return {
+      key: question.key,
+      noteId: question.noteId,
+      noteTitle: question.noteTitle,
+      front: question.prompt ?? "",
+      back: question.explanation ? `${answer}\n\n${question.explanation}` : answer,
+      origin: "quiz",
+      edited: false,
+    };
+  });
+  const answers = (pending.answers as LegacyAnswer[]).map((answer): QuizAnswerRecord => ({
+    key: answer.key,
+    rating: answer.rating,
+    recalled: answer.recalled ?? answer.correct ?? answer.rating > 1,
+    answeredAt: answer.answeredAt,
+    elapsedMs: answer.elapsedMs,
+  }));
+  return { ...pending, questions, answers };
+}
+
 function normalizeState(parsed: Partial<AppState>, config: AppConfig): AppState {
   const base = emptyState(config);
   return {
@@ -60,9 +112,10 @@ function normalizeState(parsed: Partial<AppState>, config: AppConfig): AppState 
     settings: { ...base.settings, ...(parsed.settings ?? {}) },
     seen: parsed.seen ?? {},
     cards: parsed.cards ?? {},
+    cardEdits: parsed.cardEdits ?? {},
     reviews: parsed.reviews ?? [],
     interests: parsed.interests ?? [],
-    quiz: { pending: parsed.quiz?.pending ?? null },
+    quiz: { pending: normalizePending(parsed.quiz?.pending ?? null) },
     feed: normalizeFeed(base.feed, parsed.feed),
     streak: {
       current: parsed.streak?.current ?? base.streak.current,

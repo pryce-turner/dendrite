@@ -2,27 +2,33 @@
 
 An infinite-scroll learning feed backed by an Obsidian markdown knowledge graph.
 It replaces doomscrolling with atomic ideas and gates the feed behind short,
-spaced-repetition action potentials (quiz gates).
+spaced-repetition action potentials: Anki-style flash-card reviews.
 
 The vault is the single source of truth. The app reads markdown, never writes to
 the vault, and tracks only learning state under `data/`. No LLM is required for
-the feed, graph, quizzes, or scheduling.
+the feed, graph, reviews, or scheduling.
 
 ## Features
 
 - **One feed, no noise.** A mobile-first column of ideas. Collapsed cards show a
   domain tag, title, and one-line hook. Expanding shows distilled key points and
   clickable `[[wikilink]]` chips.
-- **Action potentials gate the feed.** After every 5 ideas (configurable) a quiz
-  post appears and the feed locks. It persists across refresh. Complete it with
-  any score and the feed resumes. No retry loop. If you have not opened an idea
-  yet, the gate stays locked and asks you to open one above before it can
-  generate a review question.
-- **Multiple choice only.** Questions come from ideas you have already expanded,
-  prioritised by FSRS due-ness. Options shuffle per attempt and each answer gives
-  immediate feedback plus an explanation.
-- **Domains and settings.** Toggle active domains, quiz cadence, questions per
-  quiz, and feed randomness at runtime.
+- **Action potentials gate the feed.** After every 5 ideas (configurable) a
+  review appears and the feed locks. It persists across refresh. Finish it with
+  any ratings and the feed resumes. If you have not opened an idea yet, the gate
+  stays locked and asks you to open one above before it can pick a card.
+- **Flash cards with self-rated recall.** Each card shows a concept; recall it,
+  reveal the explanation, and rate yourself **Forgot / Hard / Medium / Easy**
+  (FSRS Again / Hard / Good / Easy). Each button shows the interval it would
+  schedule. Keyboard: Space reveals, 1–4 rate. Cards come from ideas you have
+  already expanded, prioritised by FSRS due-ness.
+- **Generated cards, your edits.** Hermes writes a note's `## Cards`. **Edit
+  card** saves your own wording in `data/state.json` as an overlay; the vault
+  is untouched, Hermes never overwrites it, and review history is kept.
+  *Restore original* drops the overlay. Notes without `## Cards` yet show their
+  legacy multiple-choice questions as cards under the same review keys.
+- **Domains and settings.** Toggle active domains, review cadence, cards per
+  review, and feed randomness at runtime.
 - **Connectome.** A graph view of notes and `[[wikilinks]]`, coloured by
   **plasticity** — how well your reviews have stuck.
 - **Graph-aware ordering.** Unseen ideas adjacent to seen concepts are preferred;
@@ -35,8 +41,10 @@ the feed, graph, quizzes, or scheduling.
   renders as static copy on the expanded card. The app stays LLM-free; your
   research agent authors the section.
 - **Interest capture.** Select text in an expanded idea to save a highlight, or
-  make an interest card. The inbox hands them to Hermes as a markdown digest
-  under `data/handoff/` for the nightly review/dream session.
+  make an interest card. Every highlight becomes a flash card on Hermes's
+  weekly Dendrite run (Sunday 23:00), read straight from the state snapshot.
+  The inbox marks it once the card exists. Cards and shallower signals are
+  handed over as a markdown digest under `data/handoff/`.
 - **Go shallower signals.** A one-click button on every expanded card — the
   opposite of *Go deeper* — tells Hermes you need a broader, higher-level
   treatment of that topic. It lands in the same interest inbox and handoff.
@@ -123,12 +131,13 @@ id: conservation-of-energy
 - Energy converts between forms without loss of the total.
 - Friction converts mechanical energy into heat.
 
-## Quiz
-### Q: A block stops due to friction. What happens to its energy?
-- [x] It is converted into thermal energy
-- [ ] It is destroyed
-- [ ] It becomes mass
-Explanation: Friction converts motion into heat; the total is conserved.
+## Cards
+### Conservation of energy
+In an isolated system the total energy stays constant; it only changes form.
+
+### Where friction's energy goes
+Friction turns ordered motion into heat; the total is conserved.
+Highlight: 0c0cdaf1-2648-486a-9383-db64a09341a3
 
 ## Related
 - [[Kinetic energy]] — a form that can convert to potential
@@ -145,7 +154,10 @@ energy as heat than to keep it in one orderly motion.
   folder name, then `general`.
 - `## Key points` are the feed content. `> Hook:` is the collapsed one-liner,
   with the first sentence of the first key point as fallback.
-- Questions use `### Q:`, checkbox options with exactly one `[x]`, and an
+- `## Cards` holds `### <concept>` headings, each followed by its explanation.
+  An optional `Highlight: <interest id>` line ties a card to the highlight it
+  was generated from. Once a note has cards, its `## Quiz` is no longer reviewed.
+- Legacy questions use `### Q:`, checkbox options with exactly one `[x]`, and an
   optional `Explanation:` line. Malformed questions are skipped with warnings.
 - `## Related` and frontmatter `prereqs` become graph edges; any other wikilink
   is a weaker edge. Resolution is case-insensitive and supports aliases,
@@ -154,8 +166,9 @@ energy as heat than to keep it in one orderly motion.
   also have Key points.
 - `## Go deeper` is optional static copy shown behind a toggle on the expanded
   card and in the note modal. It is never generated by the app.
-- Review state is keyed by stable note `id` + a hash of the question. Reordering
-  options keeps the card; editing a question creates a new one.
+- Review state is keyed by stable note `id` + a hash of the card concept (or of
+  the legacy question). Rewording an explanation keeps the card; renaming a
+  concept creates a new one.
 
 ### Point an LLM agent at the vault
 
@@ -172,8 +185,11 @@ The app re-indexes on each request, so new valid notes appear without a restart.
 
 - Open an idea, select any key point or deep-dive text, and click **Save
   highlight**.
-- The same works inside an action potential: select the question, an option, or
-  the answer explanation and save it. Highlights are attributed to the note the
+- Hermes's weekly run turns each highlight into a card in the source note's
+  `## Cards`, tagged `Highlight: <id>`. The inbox shows "Flash card: <concept>"
+  once that has happened. No Send step is needed for highlights.
+- The same works inside an action potential: select the card's front or its
+  explanation and save it. Highlights are attributed to the note the
   question came from, so they land in the inbox like any other.
 - **Make card** creates a short interest card linked to the current idea.
 - **Go shallower** is a one-click signal on an expanded idea: it records that
@@ -217,10 +233,9 @@ rebuild); `KNOWLEDGE_VAULT_PATH` overrides `vaultPath` (Compose sets it to
 | `folders.ideas` / `concepts` | `ideas` / `concepts` | Folders to scan |
 | `harvest.*` | see file | Heading aliases for sections |
 | `feed.quizEvery` | `5` | Ideas between action potentials |
-| `feed.questionsPerQuiz` | `3` | Questions per action potential |
+| `feed.questionsPerQuiz` | `3` | Cards per action potential |
 | `feed.randomness` | `0.35` | 0 = strict graph order, 1 = loose |
 | `feed.activeDomains` | `["physics","economics"]` | Initial domains |
-| `feed.fastCorrectEasy` | `false` | Fast correct answers grade as FSRS Easy |
 | `gamification.*` | see file | XP values and level curve |
 
 Runtime settings live in `data/state.json` and are editable in the app.
@@ -233,6 +248,7 @@ components/              mobile-first feed UI
 lib/
   vault/                 parser, wikilink index, graph builder
   scheduler.ts           ts-fsrs wrapper + rating mapping
+  cards.ts               note → review cards, edit overlays
   quiz.ts                due-ness selection (seen notes only)
   feed.ts                page planning + graph-aware ordering
   gamification.ts        levels, streak, weakest items
@@ -261,8 +277,9 @@ is no JavaScript scroll clamp to fight touch scrolling on phones.
 | `POST /api/feed/resurface` | Reuptake: queue the weakest seen ideas |
 | `GET /api/notes/[id]` | Note detail for related-chip views |
 | `POST /api/quiz/start` | Resume the pending action potential |
-| `POST /api/quiz/answer` | Grade one answer, update FSRS |
+| `POST /api/quiz/answer` | Rate one card (1 Forgot … 4 Easy), update FSRS |
 | `POST /api/quiz/complete` | Finish, unlock feed, return summary |
+| `PUT/DELETE /api/cards` | Save or drop your edit of a card |
 | `GET/POST /api/interests` | List or create highlights/cards |
 | `DELETE /api/interests/[id]` | Remove an interest |
 | `POST /api/interests/send` | Write a handoff digest and mark sent |
@@ -280,9 +297,9 @@ npm run test:e2e
 ```
 
 The Playwright test uses the dedicated `test-vault/` fixture (never the live
-vault), seeds seen notes, verifies the gate cannot be scrolled past, answers
-deliberately wrong using the fixture's correct options, and confirms new ideas
-load after the action potential completes. `test-vault/` is excluded from the
+vault), seeds seen notes, verifies the gate cannot be scrolled past, reveals each card
+and rates it Forgot, and confirms new ideas load after the action potential
+completes. `test-vault/` is excluded from the
 Docker build and is validated by `npm run vault:lint:test`. Install a browser first with
 `npx playwright install chromium` (add `--with-deps` on Linux if shared libraries
 are missing).
@@ -308,8 +325,8 @@ When you first clone, point the app at your own vault with
 
 - No authentication. Run it on your own machine/LAN or behind your own proxy.
 - No votes, comments, ads, or algorithmic outrage.
-- The app never writes to the vault. Editing a note's quiz or key points does not
-  delete review history.
+- The app never writes to the vault. Rewording a card explanation or key points
+  does not delete review history.
 - Don't run the npm dev server and Compose against the same tree at the same
   time: they would both write `data/state.json`. Use one or the other.
 - SQLite is a natural next step for multi-process writes; the store interface is

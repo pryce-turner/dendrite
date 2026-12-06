@@ -8,9 +8,11 @@ Quick rules:
 - One atomic idea per file in `ideas/<domain>/<Title>.md`.
 - YAML frontmatter with at least `domain`; include `id`, `tags`, `sources`, and
   `prereqs` when sensible.
-- `> Hook:` one-liner, `## Key points` with 3–6 bullets, `## Quiz` with 2–5
-  multiple-choice questions (exactly one `[x]` per question, plus an
-  `Explanation:` line), and `## Related` with 2+ `[[wikilinks]]`.
+- `> Hook:` one-liner, `## Key points` with 3–6 bullets, `## Cards` with 3–6
+  flash cards (`### <concept>` then a 1–3 sentence explanation), and
+  `## Related` with 2+ `[[wikilinks]]`. Existing `## Quiz` sections are legacy:
+  keep them, but don't add new ones.
+- Never rename an existing card's `###` concept; review history is keyed to it.
 - Optionally add `## Go deeper` with 1–3 short paragraphs of intuition, an
   example, or a common misconception. This is shown as static copy on the card.
 - Link to existing notes by exact title. Do not create duplicate notes.

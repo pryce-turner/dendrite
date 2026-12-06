@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../lib/config";
-import { gradeCard, questionCardKey, ratingForAnswer, RATINGS, retrievability } from "../lib/scheduler";
+import { gradeCard, previewIntervals, questionCardKey, RATINGS, retrievability } from "../lib/scheduler";
 import { applyStreakActivity, displayStreak, initialStreak, levelForXp, weakestSeenNotes } from "../lib/gamification";
 import { makeCard, makeSeen } from "./helpers";
 
@@ -19,10 +19,21 @@ describe("FSRS wrapper", () => {
     expect(retrievability(first, now)).toBeCloseTo(1, 3);
   });
 
-  it("maps answers to ratings with optional fast Easy", () => {
-    expect(ratingForAnswer({ correct: false, elapsedMs: 100, fastCorrectEasy: true, fastAnswerMs: 8000 })).toBe(RATINGS.Again);
-    expect(ratingForAnswer({ correct: true, elapsedMs: 2000, fastCorrectEasy: false, fastAnswerMs: 8000 })).toBe(RATINGS.Good);
-    expect(ratingForAnswer({ correct: true, elapsedMs: 2000, fastCorrectEasy: true, fastAnswerMs: 8000 })).toBe(RATINGS.Easy);
+  it("previews the next interval for each rating, shortest for Forgot", () => {
+    const fresh = previewIntervals(undefined, now);
+    expect(fresh.again).toMatch(/^\d+m$/);
+    const reviewed = gradeCard({ existing: undefined, noteId: "note", questionKey: "note::hash", rating: RATINGS.Good, now }).record;
+    const later = new Date(Date.parse(reviewed.due));
+    const intervals = previewIntervals(reviewed, later);
+    const toMinutes = (label: string) => {
+      const value = parseFloat(label);
+      const unit = label.replace(/[\d.]/g, "");
+      return value * ({ m: 1, h: 60, d: 1440, mo: 43_800, y: 525_600 }[unit] ?? NaN);
+    };
+    const ordered = [intervals.again, intervals.hard, intervals.good, intervals.easy].map(toMinutes);
+    expect(ordered.every((value) => Number.isFinite(value))).toBe(true);
+    expect([...ordered].sort((a, b) => a - b)).toEqual(ordered);
+    expect(ordered[3]).toBeGreaterThan(ordered[0]);
   });
 });
 

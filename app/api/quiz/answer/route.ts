@@ -8,7 +8,8 @@ export const runtime = "nodejs";
 const bodySchema = z.object({
   quizId: z.string().min(1),
   questionIndex: z.number().int().min(0),
-  selectedIndex: z.number().int().min(0),
+  // 1 Forgot, 2 Hard, 3 Medium, 4 Easy (FSRS Again/Hard/Good/Easy).
+  rating: z.number().int().min(1).max(4),
   elapsedMs: z.number().min(0).optional(),
 });
 
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
       await answerQuiz({
         quizId: parsed.data.quizId,
         questionIndex: parsed.data.questionIndex,
-        selectedIndex: parsed.data.selectedIndex,
+        rating: parsed.data.rating,
         elapsedMs: parsed.data.elapsedMs ?? 0,
       }),
     );

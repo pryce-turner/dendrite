@@ -71,6 +71,15 @@ Explanation: Friction converts mechanical energy into heat; the total is conserv
 - [ ] The number of moving objects
 Explanation: Isolation means no energy enters or leaves.
 
+## Cards
+### Conservation of energy
+In an isolated system the total energy stays constant; it only changes form.
+
+### Where friction's energy goes
+Friction turns ordered motion into heat. The mechanical energy is gone, but the
+total is conserved as thermal energy.
+Highlight: 0c0cdaf1-2648-486a-9383-db64a09341a3
+
 ## Related
 - [[Kinetic energy]] — a form that can convert to potential
 - [[Thermodynamics first law]] — formalizes this as the first law
@@ -99,9 +108,20 @@ is overwhelmingly likely.
 - `> Hook: ...` — one sentence shown in the collapsed feed card. If absent, the
   first sentence of the first key point is used.
 - `## Key points` — the expanded post. Use 3–6 short bullets.
-- `## Quiz` — 2–5 questions. Each question starts with `### Q:`. Options are
-  markdown checkboxes; exactly one must be `[x]`, the rest `[ ]`. Add one
-  `Explanation:` line. Use 3–4 plausible options.
+- `## Cards` — the flash cards reviewed in action potentials. Each card is a
+  `### <concept>` heading followed by its explanation (1–3 sentences, under
+  ~600 characters; blank lines separate paragraphs). The reader sees the
+  concept, recalls, reveals the explanation, and rates their recall Forgot /
+  Hard / Medium / Easy. Write 3–6 cards per idea; one concept per card, phrased
+  so the front alone prompts recall. An optional `Highlight: <id>` line marks a
+  card generated from a reader highlight (the id is the highlight's interest id
+  from the app state), and the app then shows that highlight as carded.
+- `## Quiz` — legacy multiple-choice questions. Each question starts with
+  `### Q:`; options are markdown checkboxes, exactly one `[x]`, plus one
+  `Explanation:` line. Until a note has `## Cards`, the app shows each question
+  as a card (front: the question, back: the correct answer and explanation).
+  Once `## Cards` exists the questions are no longer reviewed. An idea needs at
+  least one valid card or question.
 - `## Related` — 2 or more wikilinks to existing notes, ideally with a short
   em-dash note about the relationship.
 - `## Go deeper` — optional static prose shown behind a "Go deeper" toggle on the
@@ -126,13 +146,17 @@ Any other section is ignored gracefully. Wording aliases (for example
 - **Atomic:** one idea per note. Split a note that covers several ideas.
 - **Accurate:** prefer verifiable claims and cite a source.
 - **Self-contained:** explain jargon; the reader should not need another tab.
+- **Cards:** one concept per card, testing understanding, not trivia. The front
+  is a term or a short prompt; the back explains it in plain words.
 - **Questions:** test understanding, not trivia. Vary the tested angle; avoid
   "all of the above" and joke options.
 - **Links:** connect to at least two existing notes. Check the exact titles.
 - **No duplicates:** before adding, search `ideas/` for the concept.
-- **Stable ids:** do not change `id` or question wording casually. Review state
-  is keyed by note id plus a hash of the question; editing a question creates a
-  new card. Changing key points does not affect review history.
+- **Stable ids:** do not change `id`, a card's `###` concept, or question wording
+  casually. Review state is keyed by note id plus a hash of the card concept (or
+  of the question); renaming a concept creates a new card. A card's explanation
+  and the key points can be reworded without affecting review history. The
+  reader's own card edits live in app state and are never written to the vault.
 - **Never write secrets** or private data into the vault.
 
 ## Adding content with an LLM agent

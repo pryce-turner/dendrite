@@ -4,8 +4,9 @@ import path from "node:path";
 import { dataDir, loadConfig } from "./config";
 import { filterFeedCandidates, planFeedPage, rankFeedCandidates } from "./feed";
 import { applyStreakActivity, displayStreak, levelForXp, weakestSeenNotes } from "./gamification";
-import { selectQuizQuestions, type QuizCandidate } from "./quiz";
-import { gradeCard, questionCardKey, ratingForAnswer } from "./scheduler";
+import { applyEdit, reviewItemsForNote, type ReviewItem } from "./cards";
+import { selectQuizQuestions } from "./quiz";
+import { gradeCard, previewIntervals, RATINGS, type Grade } from "./scheduler";
 import type {
   AppConfig,
   AppState,
@@ -22,7 +23,7 @@ import type {
   Stats,
   VaultIndex,
 } from "./types";
-import { createRng, shuffleInPlace, utcDayKey } from "./utils";
+import { createRng, utcDayKey } from "./utils";
 import { readState, updateState } from "./store";
 import { loadVault } from "./vault";
 
@@ -200,18 +201,22 @@ export function computeStats(state: AppState, config: AppConfig, now = new Date(
   };
 }
 
-function publicQuiz(attempt: QuizAttempt): PublicQuizAttempt {
+function publicQuiz(attempt: QuizAttempt, state: AppState, now: Date): PublicQuizAttempt {
   return {
     id: attempt.id,
     createdAt: attempt.createdAt,
     answeredCount: attempt.answers.length,
     total: attempt.questions.length,
-    questions: attempt.questions.map((question) => ({
+    questions: attempt.questions.map((question, index) => ({
       key: question.key,
       noteId: question.noteId,
       noteTitle: question.noteTitle,
-      prompt: question.prompt,
-      options: question.optionOrder.map((index) => question.options[index]),
+      front: question.front,
+      back: question.back,
+      origin: question.origin,
+      edited: question.edited,
+      // Only the card still to be rated needs button labels.
+      intervals: index >= attempt.answers.length ? previewIntervals(state.cards[question.key], now) : null,
     })),
   };
 }
@@ -222,14 +227,12 @@ function buildQuizAttempt(input: {
   config: AppConfig;
   now: Date;
 }): QuizAttempt | null {
-  const candidates: QuizCandidate[] = [];
+  const candidates: ReviewItem[] = [];
   const activeDomains = new Set(input.state.settings.activeDomains);
   for (const note of input.vault.notes) {
-    if (!input.state.seen[note.id] || note.questions.length === 0) continue;
+    if (!input.state.seen[note.id]) continue;
     if (!activeDomains.has(note.domain)) continue;
-    for (const question of note.questions) {
-      candidates.push({ noteId: note.id, noteTitle: note.title, question });
-    }
+    candidates.push(...reviewItemsForNote(note));
   }
   const selected = selectQuizQuestions({
     candidates,
@@ -241,21 +244,7 @@ function buildQuizAttempt(input: {
   if (selected.length === 0) return null;
 
   const quizId = randomUUID();
-  const questions: QuizQuestionSnapshot[] = selected.map((candidate, index) => {
-    const key = questionCardKey(candidate.noteId, candidate.question.hash);
-    const order = candidate.question.options.map((_, optionIndex) => optionIndex);
-    shuffleInPlace(order, createRng(`${quizId}:${key}:${index}`));
-    return {
-      key,
-      noteId: candidate.noteId,
-      noteTitle: candidate.noteTitle,
-      prompt: candidate.question.prompt,
-      options: candidate.question.options,
-      correctIndex: candidate.question.correctIndex,
-      explanation: candidate.question.explanation,
-      optionOrder: order,
-    };
-  });
+  const questions: QuizQuestionSnapshot[] = selected.map((candidate) => applyEdit(candidate, input.state.cardEdits));
 
   return {
     id: quizId,
@@ -322,7 +311,7 @@ export async function getFeedPage(limit: number, options: { resume?: boolean } =
           locked: true,
           quizId: draft.quiz.pending.id,
           questionCount: draft.quiz.pending.questions.length,
-          quiz: publicQuiz(draft.quiz.pending),
+          quiz: publicQuiz(draft.quiz.pending, draft, now),
         });
       } else {
         items.push({
@@ -404,7 +393,7 @@ export async function startQuiz(): Promise<{ quiz: PublicQuizAttempt; stats: Sta
   const { result } = await updateState(config, (draft) => {
     const pending = draft.quiz.pending;
     if (pending && pending.answers.length > 0) {
-      return { quiz: publicQuiz(pending), stats: computeStats(draft, config, now) };
+      return { quiz: publicQuiz(pending, draft, now), stats: computeStats(draft, config, now) };
     }
     if (pending) {
       // The gate is created when its page is served, before the reader has
@@ -412,7 +401,7 @@ export async function startQuiz(): Promise<{ quiz: PublicQuizAttempt; stats: Sta
       // what was actually read. Keep the id: the feed already knows it.
       const fresh = buildQuizAttempt({ state: draft, vault, config, now });
       if (fresh) draft.quiz.pending = { ...fresh, id: pending.id, createdAt: pending.createdAt };
-      return { quiz: publicQuiz(draft.quiz.pending!), stats: computeStats(draft, config, now) };
+      return { quiz: publicQuiz(draft.quiz.pending!, draft, now), stats: computeStats(draft, config, now) };
     }
     if (draft.feed.servedSinceQuiz >= draft.settings.quizEvery) {
       const attempt = buildQuizAttempt({ state: draft, vault, config, now });
@@ -420,23 +409,24 @@ export async function startQuiz(): Promise<{ quiz: PublicQuizAttempt; stats: Sta
         throw new AppError(409, "No review questions yet. Open one of the ideas above, then start the action potential.");
       }
       draft.quiz.pending = attempt;
-      return { quiz: publicQuiz(attempt), stats: computeStats(draft, config, now) };
+      return { quiz: publicQuiz(attempt, draft, now), stats: computeStats(draft, config, now) };
     }
     throw new AppError(409, "no quiz is pending");
   });
   return result;
 }
 
+const GRADES: readonly Grade[] = [RATINGS.Again, RATINGS.Hard, RATINGS.Good, RATINGS.Easy];
+
+/** Self-reported recall for the current card: 1 Forgot, 2 Hard, 3 Medium, 4 Easy. */
 export async function answerQuiz(input: {
   quizId: string;
   questionIndex: number;
-  selectedIndex: number;
+  rating: number;
   elapsedMs: number;
 }): Promise<{
-  correct: boolean;
-  correctIndex: number;
-  correctAnswer: string;
-  explanation: string | null;
+  recalled: boolean;
+  rating: number;
   xpGained: number;
   answeredCount: number;
   total: number;
@@ -445,25 +435,17 @@ export async function answerQuiz(input: {
 }> {
   const { config } = getSnapshot();
   const now = new Date();
+  const rating = GRADES.find((grade) => grade === input.rating);
+  if (rating === undefined) throw new AppError(400, "rating must be 1 (forgot) to 4 (easy)");
   return updateState(config, (draft) => {
     const attempt = draft.quiz.pending;
     if (!attempt || attempt.id !== input.quizId) throw new AppError(409, "this quiz is no longer active");
     const index = Math.floor(input.questionIndex);
-    if (index !== attempt.answers.length) throw new AppError(409, "questions must be answered in order");
+    if (index !== attempt.answers.length) throw new AppError(409, "cards must be rated in order");
     const question = attempt.questions[index];
-    if (!question) throw new AppError(400, "question index out of range");
-    if (!Number.isInteger(input.selectedIndex) || input.selectedIndex < 0 || input.selectedIndex >= question.options.length) {
-      throw new AppError(400, "invalid option");
-    }
-    const originalIndex = question.optionOrder[input.selectedIndex] ?? input.selectedIndex;
-    const correct = originalIndex === question.correctIndex;
+    if (!question) throw new AppError(400, "card index out of range");
+    const recalled = rating !== RATINGS.Again;
     const elapsedMs = Math.max(0, Math.min(600_000, Math.floor(input.elapsedMs || 0)));
-    const rating = ratingForAnswer({
-      correct,
-      elapsedMs,
-      fastCorrectEasy: config.feed.fastCorrectEasy,
-      fastAnswerMs: config.feed.fastAnswerMs,
-    });
     const graded = gradeCard({
       existing: draft.cards[question.key],
       noteId: question.noteId,
@@ -473,29 +455,57 @@ export async function answerQuiz(input: {
     });
     draft.cards[question.key] = graded.record;
     draft.reviews.push({ questionKey: question.key, noteId: question.noteId, rating, at: now.toISOString() });
-    const xpGained = correct ? config.gamification.xpPerCorrect : 0;
+    const xpGained = recalled ? config.gamification.xpPerCorrect : 0;
     draft.xp += xpGained;
     attempt.xpGained += xpGained;
-    attempt.answers.push({
-      key: question.key,
-      selectedIndex: input.selectedIndex,
-      correct,
-      rating,
-      answeredAt: now.toISOString(),
-      elapsedMs,
-    });
+    attempt.answers.push({ key: question.key, rating, recalled, answeredAt: now.toISOString(), elapsedMs });
     draft.streak = applyStreakActivity(draft.streak, now, config);
     return {
-      correct,
-      correctIndex: question.optionOrder.indexOf(question.correctIndex),
-      correctAnswer: question.options[question.correctIndex],
-      explanation: question.explanation,
+      recalled,
+      rating,
       xpGained,
       answeredCount: attempt.answers.length,
       total: attempt.questions.length,
       stats: computeStats(draft, config, now),
-      quiz: publicQuiz(attempt),
+      quiz: publicQuiz(attempt, draft, now),
     };
+  }).then(({ result }) => result);
+}
+
+/**
+ * Save the user's wording for a card. Stored in state, layered over the vault
+ * text wherever the card is shown; the vault itself is never written. Empty
+ * input is rejected; use resetCardEdit to go back to the vault wording.
+ */
+export async function editCard(input: { key: string; front: string; back: string }): Promise<{ quiz: PublicQuizAttempt | null }> {
+  const { config } = getSnapshot();
+  const front = input.front.trim();
+  const back = input.back.trim();
+  if (!front || !back) throw new AppError(400, "both sides of the card need text");
+  if (front.length > 500) throw new AppError(400, "the front is too long (500 characters max)");
+  if (back.length > 4000) throw new AppError(400, "the back is too long (4000 characters max)");
+  const now = new Date();
+  return updateState(config, (draft) => {
+    const pending = draft.quiz.pending?.questions.find((question) => question.key === input.key);
+    if (!pending && !draft.cards[input.key] && !draft.cardEdits[input.key]) throw new AppError(404, "card not found");
+    draft.cardEdits[input.key] = { front, back, editedAt: now.toISOString() };
+    if (pending) Object.assign(pending, { front, back, edited: true });
+    return { quiz: draft.quiz.pending ? publicQuiz(draft.quiz.pending, draft, now) : null };
+  }).then(({ result }) => result);
+}
+
+/** Drop the user's edit; the card shows the vault wording again. */
+export async function resetCardEdit(key: string): Promise<{ quiz: PublicQuizAttempt | null }> {
+  const { config, vault } = getSnapshot();
+  const now = new Date();
+  return updateState(config, (draft) => {
+    delete draft.cardEdits[key];
+    const pending = draft.quiz.pending?.questions.find((question) => question.key === key);
+    if (pending) {
+      const original = vault.byId[pending.noteId] ? reviewItemsForNote(vault.byId[pending.noteId]).find((item) => item.key === key) : undefined;
+      if (original) Object.assign(pending, { front: original.front, back: original.back, edited: false });
+    }
+    return { quiz: draft.quiz.pending ? publicQuiz(draft.quiz.pending, draft, now) : null };
   }).then(({ result }) => result);
 }
 
@@ -513,7 +523,7 @@ export async function completeQuiz(input: { quizId: string }): Promise<{
     const attempt = draft.quiz.pending;
     if (!attempt || attempt.id !== input.quizId) throw new AppError(409, "this quiz is no longer active");
     if (attempt.answers.length < attempt.questions.length) throw new AppError(400, "answer every question before finishing");
-    const score = attempt.answers.filter((answer) => answer.correct).length;
+    const score = attempt.answers.filter((answer) => answer.recalled).length;
     const xpFromAnswers = attempt.xpGained;
     const completionBonus = config.gamification.xpPerQuizComplete;
     draft.xp += completionBonus;
@@ -646,11 +656,23 @@ export async function createInterest(input: {
   }).then(({ result }) => result);
 }
 
+/** Highlight id → concept of the vault card Hermes generated from it. */
+function cardsByHighlight(vault: VaultIndex): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const note of vault.notes) {
+    for (const card of note.cards) if (card.highlightId) map.set(card.highlightId, card.concept);
+  }
+  return map;
+}
+
 export function listInterests(): { items: InterestRecord[]; unsent: number } {
-  const { config } = getSnapshot();
+  const { config, vault } = getSnapshot();
   const state = readState(config);
+  const carded = cardsByHighlight(vault);
   return {
-    items: [...state.interests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    items: [...state.interests]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((item) => ({ ...item, cardConcept: carded.get(item.id) ?? null })),
     unsent: state.interests.filter((item) => !item.sentAt).length,
   };
 }
@@ -748,7 +770,7 @@ export function getGraphView(): {
   for (const review of state.reviews) {
     const entry = reviewsByNote.get(review.noteId) ?? { total: 0, good: 0 };
     entry.total += 1;
-    if (review.rating >= 3) entry.good += 1;
+    if (review.rating >= RATINGS.Hard) entry.good += 1;
     reviewsByNote.set(review.noteId, entry);
   }
   return {

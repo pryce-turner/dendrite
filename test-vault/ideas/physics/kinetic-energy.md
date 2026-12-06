@@ -40,6 +40,17 @@ Explanation: KE depends on v², so doubling v multiplies KE by 2² = 4.
 - [ ] Neither has kinetic energy
 Explanation: The first has ½·2·3² = 9 J; the second has ½·3·2² = 6 J.
 
+## Cards
+### Kinetic energy formula
+KE = ½mv². Mass enters linearly and speed enters squared, so speed dominates.
+
+### Why doubling speed quadruples kinetic energy
+Kinetic energy depends on v², so doubling v multiplies it by 2² = 4. Stopping distance and crash energy grow the same way.
+
+### Kinetic energy is a scalar
+Only speed matters, not direction: a ball moving north and one moving south at the same speed carry the same kinetic energy.
+Highlight: e2e-highlight-scalar
+
 ## Go deeper
 The squared speed term is why kinetic energy grows so aggressively. A car at twice the speed does not brake in twice the distance; it carries four times the energy, which is why stopping distance and crash severity climb much faster than the speedometer suggests.
 

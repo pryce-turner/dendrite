@@ -57,9 +57,7 @@
     "quizEvery": 5,
     "questionsPerQuiz": 3,
     "randomness": 0.35,
-    "activeDomains": [],
-    "fastCorrectEasy": false,
-    "fastAnswerMs": 8000
+    "activeDomains": []
   },
   "gamification": {
     "xpPerIdea": 5,

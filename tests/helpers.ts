@@ -36,6 +36,7 @@ export function makeNote(overrides: Partial<ParsedNote> = {}): ParsedNote {
     keyPoints: ["A point."],
     deepDive: "",
     questions: [makeQuestion()],
+    cards: [],
     related: [],
     prereqLinks: [],
     bodyLinks: [],

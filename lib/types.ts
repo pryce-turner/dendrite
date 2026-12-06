@@ -15,6 +15,15 @@ export interface QuizQuestion {
   explanation: string | null;
 }
 
+/** A vault-authored flash card: `### <concept>` under `## Cards`. */
+export interface FlashCard {
+  hash: string;
+  concept: string;
+  explanation: string;
+  /** Interest id of the highlight this card was generated from, if any. */
+  highlightId: string | null;
+}
+
 export interface ParsedNote {
   id: string;
   path: string;
@@ -30,6 +39,7 @@ export interface ParsedNote {
   keyPoints: string[];
   deepDive: string;
   questions: QuizQuestion[];
+  cards: FlashCard[];
   related: WikilinkRef[];
   prereqLinks: WikilinkRef[];
   bodyLinks: WikilinkRef[];
@@ -95,6 +105,8 @@ export interface HarvestConfig {
   explanation: string[];
   question: string[];
   deepDive: string[];
+  cards: string[];
+  highlight: string[];
 }
 
 export interface AppConfig {
@@ -106,8 +118,6 @@ export interface AppConfig {
     questionsPerQuiz: number;
     randomness: number;
     activeDomains: Domain[];
-    fastCorrectEasy: boolean;
-    fastAnswerMs: number;
   };
   gamification: {
     xpPerIdea: number;
@@ -150,6 +160,8 @@ export interface InterestRecord {
   text: string;
   createdAt: string;
   sentAt: string | null;
+  /** Concept of the vault card made from this highlight; derived, not stored. */
+  cardConcept?: string | null;
 }
 
 export interface ReviewRecord {
@@ -159,22 +171,24 @@ export interface ReviewRecord {
   at: string;
 }
 
+/** Where a review card came from: a vault `## Cards` entry, one generated
+ *  from a highlight, or a legacy multiple-choice question shown as a card. */
+export type ReviewOrigin = "card" | "highlight" | "quiz";
+
 export interface QuizQuestionSnapshot {
   key: string;
   noteId: string;
   noteTitle: string;
-  prompt: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string | null;
-  optionOrder: number[];
+  front: string;
+  back: string;
+  origin: ReviewOrigin;
+  edited: boolean;
 }
 
 export interface QuizAnswerRecord {
   key: string;
-  selectedIndex: number;
-  correct: boolean;
   rating: number;
+  recalled: boolean;
   answeredAt: string;
   elapsedMs: number;
 }
@@ -186,6 +200,14 @@ export interface QuizAttempt {
   answers: QuizAnswerRecord[];
   xpGained: number;
   completedAt: string | null;
+}
+
+/** A user edit to a card, layered over the vault text. The vault is never
+ *  written; Hermes never sees or overwrites these. */
+export interface CardEdit {
+  front: string;
+  back: string;
+  editedAt: string;
 }
 
 export interface FeedRuntimeState {
@@ -213,6 +235,7 @@ export interface AppState {
   settings: FeedSettings;
   seen: Record<string, SeenRecord>;
   cards: Record<string, CardRecord>;
+  cardEdits: Record<string, CardEdit>;
   reviews: ReviewRecord[];
   interests: InterestRecord[];
   quiz: { pending: QuizAttempt | null };
@@ -221,13 +244,24 @@ export interface AppState {
   streak: StreakState;
 }
 
+/** Next interval label per rating, Anki-style ("10m", "3d"). */
+export interface RatingIntervals {
+  again: string;
+  hard: string;
+  good: string;
+  easy: string;
+}
+
 export interface PublicQuizQuestion {
   key: string;
-  // Which note the question came from, so a highlight can be attributed to it.
+  // Which note the card came from, so a highlight can be attributed to it.
   noteId: string;
-  prompt: string;
-  options: string[];
   noteTitle: string;
+  front: string;
+  back: string;
+  origin: ReviewOrigin;
+  edited: boolean;
+  intervals: RatingIntervals | null;
 }
 
 export interface PublicQuizAttempt {

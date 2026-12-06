@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../lib/config";
-import { extractWikilinks, parseNote } from "../lib/vault/parse";
+import { cardHash, extractWikilinks, parseNote } from "../lib/vault/parse";
 
 const harvest = loadConfig().harvest;
 const parse = (raw: string, relPath = "ideas/physics/example.md") =>
@@ -123,7 +123,7 @@ Explanation: Fine.
   it("flags an idea without key points or quiz", () => {
     const note = parse(`---\ndomain: rust\nid: empty\n---\n# Empty\n`);
     expect(note.errors).toContain("idea has no Key points section");
-    expect(note.errors).toContain("idea has no valid Quiz questions");
+    expect(note.errors).toContain("idea has no valid Cards or Quiz questions");
   });
 
   it("falls back to parent folder then general for domain", () => {
@@ -132,6 +132,62 @@ Explanation: Fine.
     const general = parse(`# Note\n\n## Key points\n- A.\n\n## Quiz\n### Q: Q?\n- [x] A\n- [ ] B\n`, "ideas/name.md");
     expect(general.domain).toBe("general");
     expect(general.warnings.some((warning) => warning.includes("missing \"domain\""))).toBe(true);
+  });
+
+  it("parses flash cards with multi-paragraph explanations and highlight ids", () => {
+    const note = parse(`---
+domain: stats
+id: rank-tests
+---
+# Rank tests
+
+## Key points
+- Ranks trade power for robustness.
+- Ties need a correction.
+- Medians are not what they compare.
+
+## Cards
+### Kruskal-Wallis
+A rank-based test of whether three or more groups come from the same distribution.
+
+The non-parametric counterpart of one-way ANOVA.
+
+### Rarefaction
+Subsampling every sample to the same read depth before comparing diversity.
+Highlight: 0c0cdaf1-2648-486a-9383-db64a09341a3
+
+### Empty card
+
+## Related
+- [[Statistics]]
+`);
+    expect(note.cards).toHaveLength(2);
+    expect(note.cards[0]).toMatchObject({
+      concept: "Kruskal-Wallis",
+      explanation: "A rank-based test of whether three or more groups come from the same distribution.\n\nThe non-parametric counterpart of one-way ANOVA.",
+      highlightId: null,
+      hash: cardHash("kruskal-wallis"),
+    });
+    expect(note.cards[1].highlightId).toBe("0c0cdaf1-2648-486a-9383-db64a09341a3");
+    expect(note.cards[1].explanation).not.toContain("Highlight");
+    expect(note.errors).toEqual([expect.stringContaining('skipped card "Empty card"')]);
+    expect(note.questions).toHaveLength(0);
+  });
+
+  it("keeps a card's key when only its explanation changes", () => {
+    const base = `# N
+
+## Key points
+- A.
+
+## Cards
+### Leiden clustering
+`;
+    const first = parse(`${base}Optimises modularity with refinement.
+`);
+    const second = parse(`${base}A community-detection algorithm that guarantees connected clusters.
+`);
+    expect(first.cards[0].hash).toBe(second.cards[0].hash);
   });
 
   it("treats concept hubs as valid without quiz sections", () => {

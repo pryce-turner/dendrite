@@ -51,15 +51,28 @@ export function gradeCard(input: {
   return { record: cardToRecord(result.card, input.noteId, input.questionKey), log: result.log };
 }
 
-export function ratingForAnswer(input: {
-  correct: boolean;
-  elapsedMs: number;
-  fastCorrectEasy: boolean;
-  fastAnswerMs: number;
-}): Grade {
-  if (!input.correct) return Rating.Again;
-  if (input.fastCorrectEasy && input.elapsedMs <= input.fastAnswerMs) return Rating.Easy;
-  return Rating.Good;
+function formatInterval(from: Date, due: Date): string {
+  const minutes = Math.max(1, Math.round((due.getTime() - from.getTime()) / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  if (days < 31) return `${days}d`;
+  const months = days / 30.4;
+  if (months < 12) return `${Number(months.toFixed(months < 10 ? 1 : 0))}mo`;
+  return `${Number((days / 365).toFixed(1))}y`;
+}
+
+/** What each rating would schedule next, for the Anki-style button labels. */
+export function previewIntervals(existing: CardRecord | undefined, now: Date): { again: string; hard: string; good: string; easy: string } {
+  const card = existing ? cardRecordToCard(existing) : createEmptyCard(now);
+  const preview = scheduler.repeat(card, now);
+  return {
+    again: formatInterval(now, preview[Rating.Again].card.due),
+    hard: formatInterval(now, preview[Rating.Hard].card.due),
+    good: formatInterval(now, preview[Rating.Good].card.due),
+    easy: formatInterval(now, preview[Rating.Easy].card.due),
+  };
 }
 
 export function retrievability(record: CardRecord | undefined, now: Date): number {

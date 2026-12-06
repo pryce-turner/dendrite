@@ -92,7 +92,7 @@ export default function InterestsPanel({ onClose, onStats }: InterestsPanelProps
           <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-stone-500">Interest inbox</p>
           <h2 id="interests-title" className="mt-0.5 font-serif text-[22px] font-semibold tracking-tight text-stone-900">Seed the dream</h2>
           <p className="mt-1 text-[12px] leading-relaxed text-stone-500">
-            Highlights, cards, and Go shallower signals stay here until you hand them to Hermes. Sending writes a markdown digest under <code>data/handoff/</code>.
+            Highlights become flash cards on Hermes&apos;s Sunday run, sent or not. Cards and Go shallower signals stay here until you hand them to Hermes; sending writes a markdown digest under <code>data/handoff/</code>.
           </p>
         </div>
         <button type="button" onClick={onClose} className="-mr-2 -mt-1 ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full text-stone-500 transition hover:bg-white/70 hover:text-stone-800" aria-label="Close">
@@ -142,6 +142,11 @@ export default function InterestsPanel({ onClose, onStats }: InterestsPanelProps
             <p className={`mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed ${item.kind === "highlight" ? "border-l-2 border-[var(--accent)]/30 pl-2.5 italic text-stone-600" : "text-stone-600"}`}>
               {item.text}
             </p>
+            {item.kind === "highlight" && (
+              <p className={`mt-1.5 text-[11px] ${item.cardConcept ? "font-medium text-emerald-700" : "text-stone-400"}`}>
+                {item.cardConcept ? `Flash card: ${item.cardConcept}` : "Becomes a flash card on Hermes's Sunday run"}
+              </p>
+            )}
           </article>
         ))}
       </div>

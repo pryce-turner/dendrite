@@ -1,11 +1,8 @@
-import type { CardRecord, QuizQuestion, SeenRecord } from "./types";
-import { questionCardKey, retrievability } from "./scheduler";
+import type { ReviewItem } from "./cards";
+import type { CardRecord, SeenRecord } from "./types";
+import { retrievability } from "./scheduler";
 
-export interface QuizCandidate {
-  noteId: string;
-  noteTitle: string;
-  question: QuizQuestion;
-}
+export type QuizCandidate = ReviewItem;
 
 export interface QuizSelectionInput {
   candidates: QuizCandidate[];
@@ -31,7 +28,7 @@ function decorate(input: QuizSelectionInput): Decorated[] {
   return input.candidates
     .filter((candidate) => Boolean(input.seen[candidate.noteId]))
     .map((candidate) => {
-      const key = questionCardKey(candidate.noteId, candidate.question.hash);
+      const key = candidate.key;
       const card = input.cards[key];
       const dueMs = card ? Date.parse(card.due) : 0;
       return {
@@ -64,7 +61,7 @@ function compareFill(a: Decorated, b: Decorated): number {
 export function selectQuizQuestions(input: QuizSelectionInput): QuizCandidate[] {
   const count = Math.max(0, Math.floor(input.count));
   if (count === 0) return [];
-  const decorated = decorate(input).filter((item) => item.candidate.question.options.length >= 2).sort(compareDue);
+  const decorated = decorate(input).sort(compareDue);
   const duePool = decorated.filter((item) => item.due);
   const fillPool = decorated.filter((item) => !item.due).sort(compareFill);
   const merged = [...duePool, ...fillPool];

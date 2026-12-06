@@ -136,8 +136,8 @@ export default function SettingsSheet({ settings, domains: initialDomains, onClo
       </section>
 
       <section className="mt-5 grid grid-cols-2 gap-3">
-        <NumberField label="Quiz every" unit="ideas" value={quizEvery} onChange={setQuizEvery} min={1} max={50} fallback={settings.quizEvery} />
-        <NumberField label="Questions" unit="per quiz" value={questionsPerQuiz} onChange={setQuestionsPerQuiz} min={1} max={10} fallback={settings.questionsPerQuiz} />
+        <NumberField label="Review every" unit="ideas" value={quizEvery} onChange={setQuizEvery} min={1} max={50} fallback={settings.quizEvery} />
+        <NumberField label="Cards" unit="per review" value={questionsPerQuiz} onChange={setQuestionsPerQuiz} min={1} max={10} fallback={settings.questionsPerQuiz} />
       </section>
 
       <section className="mt-3 rounded-xl border border-[var(--line)] bg-white/55 px-3 py-2.5">

@@ -17,14 +17,14 @@ const DEFAULT_CONFIG: AppConfig = {
     explanation: ["Explanation", "Why"],
     question: ["Q", "Question"],
     deepDive: ["Go deeper", "Deep dive", "Going deeper", "Go further"],
+    cards: ["Cards", "Flashcards", "Flash cards"],
+    highlight: ["Highlight"],
   },
   feed: {
     quizEvery: 5,
     questionsPerQuiz: 3,
     randomness: 0.35,
     activeDomains: [],
-    fastCorrectEasy: false,
-    fastAnswerMs: 8000,
   },
   gamification: {
     xpPerIdea: 5,

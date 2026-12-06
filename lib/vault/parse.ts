@@ -1,6 +1,6 @@
 import matter from "gray-matter";
 import path from "node:path";
-import type { HarvestConfig, ParsedNote, QuizQuestion, WikilinkRef } from "../types";
+import type { FlashCard, HarvestConfig, ParsedNote, QuizQuestion, WikilinkRef } from "../types";
 import { asStringArray, firstSentence, normalizeKey, sha1, slugify, stripMarkdown, unique } from "../utils";
 
 const WIKILINK_RE = /!?\[\[([^\]]+)\]\]/g;
@@ -214,6 +214,81 @@ function parseQuestions(
   return { questions, errors, warnings };
 }
 
+function escapeAliases(aliases: string[]): string {
+  return aliases.map((alias) => alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+}
+
+/** Stable review key for a card: the concept alone, so the explanation can be
+ *  reworded without losing review history. */
+export function cardHash(concept: string): string {
+  return sha1(`card::${normalizeKey(concept)}`, 16);
+}
+
+/**
+ * `## Cards` holds one `### <concept>` heading per card; the lines under it,
+ * up to the next heading, are the explanation. An optional
+ * `Highlight: <interest id>` line ties the card to the highlight it came from.
+ */
+function parseCards(
+  lines: string[],
+  headings: Heading[],
+  harvest: HarvestConfig,
+  noteTitle: string,
+): { cards: FlashCard[]; errors: string[]; warnings: string[] } {
+  const cards: FlashCard[] = [];
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const highlightPattern = new RegExp(`^\\s*(?:\\*\\*)?(?:${escapeAliases(harvest.highlight)})(?:\\*\\*)?\\s*:\\s*(\\S+)\\s*$`, "i");
+  const seen = new Set<string>();
+  for (const section of headings.filter((candidate) => candidate.level === 2 && matchesAlias(candidate.text, harvest.cards))) {
+    const { end } = sectionBounds(headings, section, lines.length);
+    const cardHeadings = headings.filter((candidate) => candidate.index > section.index && candidate.index < end && candidate.level === 3);
+    for (const heading of cardHeadings) {
+      const bounds = sectionBounds(headings, heading, end);
+      const stop = Math.min(bounds.end, end);
+      const concept = heading.text.trim();
+      let highlightId: string | null = null;
+      const paragraphs: string[] = [];
+      let current: string[] = [];
+      const flush = () => {
+        const text = current.map((line) => stripMarkdown(line)).filter(Boolean).join(" ");
+        if (text) paragraphs.push(text);
+        current = [];
+      };
+      for (let i = bounds.start; i < stop; i++) {
+        const line = lines[i];
+        const highlight = line.match(highlightPattern);
+        if (highlight) {
+          highlightId = highlight[1];
+          continue;
+        }
+        if (!line.trim()) flush();
+        else current.push(line.trim());
+      }
+      flush();
+      const explanation = paragraphs.join("\n\n");
+      const label = `line ${heading.index + 1}`;
+      if (!concept) {
+        errors.push(`${label}: skipped a card with no concept`);
+        continue;
+      }
+      if (!explanation) {
+        errors.push(`${label}: skipped card "${concept}" — no explanation under the heading`);
+        continue;
+      }
+      const hash = cardHash(concept);
+      if (seen.has(hash)) {
+        warnings.push(`duplicate card in ${noteTitle}: "${concept}"`);
+        continue;
+      }
+      seen.add(hash);
+      if (explanation.length > 600) warnings.push(`card "${concept}" explanation is ${explanation.length} characters (keep cards under ~600)`);
+      cards.push({ hash, concept, explanation, highlightId });
+    }
+  }
+  return { cards, errors, warnings };
+}
+
 function parseDeepDive(lines: string[], headings: Heading[], harvest: HarvestConfig): string {
   const heading = headings.find((candidate) => candidate.level >= 2 && matchesAlias(candidate.text, harvest.deepDive));
   if (!heading) return "";
@@ -295,6 +370,9 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
   const { questions, errors: questionErrors, warnings: questionWarnings } = parseQuestions(lines, headings, options.harvest, title);
   errors.push(...questionErrors);
   warnings.push(...questionWarnings);
+  const { cards, errors: cardErrors, warnings: cardWarnings } = parseCards(lines, headings, options.harvest, title);
+  errors.push(...cardErrors);
+  warnings.push(...cardWarnings);
 
   const normalizedContent = stripCodeFences(content);
   const bodyLinks = extractWikilinks(normalizedContent);
@@ -316,7 +394,7 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
     warnings.push(`missing "domain" in frontmatter; using "${domain}" from ${domainSource === "folder" ? "folder name" : "fallback"}`);
   }
   if (!isConcept && keyPoints.length === 0) errors.push("idea has no Key points section");
-  if (!isConcept && questions.length === 0) errors.push("idea has no valid Quiz questions");
+  if (!isConcept && questions.length === 0 && cards.length === 0) errors.push("idea has no valid Cards or Quiz questions");
   if (!isConcept && related.length + prereqLinks.length + bodyLinks.length === 0) {
     warnings.push("note has no wikilinks; it will be an orphan in the graph");
   }
@@ -337,6 +415,7 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
     keyPoints,
     deepDive,
     questions,
+    cards,
     related: dedupeRefs(related),
     prereqLinks: dedupeRefs(prereqLinks),
     bodyLinks: dedupeRefs(bodyLinks),

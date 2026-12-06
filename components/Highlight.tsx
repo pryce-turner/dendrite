@@ -76,7 +76,7 @@ export function useHighlight(
       });
       onSaved(result.stats);
       clear();
-      setNotice("Highlight saved to the interest inbox.");
+      setNotice("Highlight saved. Hermes turns it into a flash card on its Sunday run.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not save the highlight");
     } finally {

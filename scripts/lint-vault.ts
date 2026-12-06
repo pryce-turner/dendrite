@@ -12,6 +12,9 @@ function main(): void {
     if (note.questions.length > 0 && note.questions.length < 2) {
       warnings.push({ file: note.path, message: `only ${note.questions.length} valid quiz question (quality bar is 2–5)`, severity: "warning" });
     }
+    if (note.cards.length > 0 && note.cards.length < 3 && !note.cards.every((card) => card.highlightId)) {
+      warnings.push({ file: note.path, message: `only ${note.cards.length} card(s) (quality bar is 3–6)`, severity: "warning" });
+    }
     if (note.keyPoints.length > 0 && note.keyPoints.length < 3) {
       warnings.push({ file: note.path, message: `only ${note.keyPoints.length} key point (quality bar is 3–6)`, severity: "warning" });
     }

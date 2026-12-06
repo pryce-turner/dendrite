@@ -60,7 +60,14 @@ describe("domain filtering and ordering", () => {
 });
 
 describe("quiz selection", () => {
-  const candidate = (noteId: string, question = makeQuestion({ prompt: noteId, hash: noteId })) => ({ noteId, noteTitle: noteId, question });
+  const candidate = (noteId: string, question = makeQuestion({ prompt: noteId, hash: noteId })) => ({
+    key: questionCardKey(noteId, question.hash),
+    noteId,
+    noteTitle: noteId,
+    front: question.prompt,
+    back: question.options[question.correctIndex],
+    origin: "quiz" as const,
+  });
 
   it("never quizzes unseen notes", () => {
     const result = selectQuizQuestions({ candidates: [candidate("unseen")], seen: {}, cards: {}, now, count: 3 });
