@@ -138,7 +138,7 @@ export interface CardRecord {
   lastReview: string | null;
 }
 
-export type InterestKind = "highlight" | "card";
+export type InterestKind = "highlight" | "card" | "shallower";
 
 export interface InterestRecord {
   id: string;

@@ -608,20 +608,24 @@ export async function resurfaceWeakest(limit = 5): Promise<{ resurfaced: FeedRel
 }
 
 
+export const SHALLOWER_SIGNAL_TEXT =
+  "The reader asked to go shallower: they need a broader, higher-level treatment of this topic — more context and foundations, not more depth.";
+
 export async function createInterest(input: {
   kind: InterestKind;
   noteId: string;
-  text: string;
+  text?: string;
   title?: string;
 }): Promise<{ item: InterestRecord; stats: Stats }> {
   const { config, vault } = getSnapshot();
   const note = vault.byId[input.noteId];
   if (!note) throw new AppError(404, "note not found");
-  const text = input.text.trim();
+  const text = (input.text ?? "").trim() || (input.kind === "shallower" ? SHALLOWER_SIGNAL_TEXT : "");
   if (!text) throw new AppError(400, "nothing to save");
-  if (input.kind !== "highlight" && input.kind !== "card") throw new AppError(400, "invalid interest kind");
+  if (input.kind !== "highlight" && input.kind !== "card" && input.kind !== "shallower") throw new AppError(400, "invalid interest kind");
   if (input.kind === "highlight" && text.length > 2000) throw new AppError(400, "highlight is too long");
   if (input.kind === "card" && text.length > 4000) throw new AppError(400, "card is too long");
+  if (input.kind === "shallower" && text.length > 2000) throw new AppError(400, "shallower signal is too long");
   const title = input.kind === "card" ? (input.title?.trim() || text.split(/\n/)[0].slice(0, 200)) : null;
   if (input.kind === "card" && !title) throw new AppError(400, "card title is required");
   const now = new Date();
@@ -666,6 +670,7 @@ function handoffDir(): string {
 function handoffMarkdown(items: InterestRecord[], now: Date): string {
   const highlights = items.filter((item) => item.kind === "highlight");
   const cards = items.filter((item) => item.kind === "card");
+  const shallowers = items.filter((item) => item.kind === "shallower");
   const lines: string[] = [
     "---",
     "type: dendrite-interest-handoff",
@@ -676,7 +681,7 @@ function handoffMarkdown(items: InterestRecord[], now: Date): string {
     "# Interests for Hermes",
     "",
     "These are user-authored interest signals. Use them to seed new notes, deep dives,",
-    "or dream connections. They are not facts to copy verbatim.",
+    "broader context, or dream connections. They are not facts to copy verbatim.",
     "",
   ];
   const render = (item: InterestRecord) => {
@@ -698,8 +703,13 @@ function handoffMarkdown(items: InterestRecord[], now: Date): string {
     lines.push("## Cards", "");
     cards.forEach(render);
   }
+  if (shallowers.length > 0) {
+    lines.push("## Go shallower", "");
+    shallowers.forEach(render);
+  }
   lines.push("## Suggested use", "");
   lines.push("- Prefer adding new atomic notes or Go deeper sections from these signals.");
+  lines.push("- For Go shallower signals, step back: add or enrich broader, higher-level notes (overviews, concept hubs, prerequisites) and link them to the topic.");
   lines.push("- Do not rewrite existing quiz questions or change note ids.");
   lines.push("");
   return lines.join("\n");

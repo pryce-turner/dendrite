@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { answerQuiz, completeQuiz, createInterest, deleteInterest, getFeedPage, listInterests, markSeen, sendInterests, startQuiz } from "../lib/service";
 import { resetStoreForTests } from "../lib/store";
+import type { PublicQuizQuestion } from "../lib/types";
 import { invalidateVaultCache, loadVault } from "../lib/vault";
 
 const tempDirs: string[] = [];
@@ -48,6 +49,17 @@ Explanation: Eta is right.
 ## Related
 - [[Test note ${(index + 1) % count}]]
 `;
+}
+
+// The fixture's correct option is always Alpha/Delta/Eta for Q1/Q2/Q3, so a
+// deliberately wrong answer is any displayed option that isn't that text.
+// (Displayed order is shuffled per attempt — picking a fixed index is flaky.)
+function wrongOptionIndex(question: PublicQuizQuestion): number {
+  const match = /note (\d+) Q(\d)/.exec(question.prompt);
+  if (!match) throw new Error(`unexpected fixture prompt: ${question.prompt}`);
+  const stem = ["Alpha", "Delta", "Eta"][Number(match[2]) - 1];
+  const correct = `${stem} ${match[1]}`;
+  return question.options.findIndex((option) => option !== correct);
 }
 
 function setupVault(count = 9): string {
@@ -99,6 +111,27 @@ describe("interests handoff", () => {
     const removed = await deleteInterest(created.item.id);
     expect(removed.stats.unsentInterests).toBe(0);
     expect(listInterests().items).toHaveLength(1);
+  });
+
+  it("saves go-shallower signals with a default text and hands them off", async () => {
+    const root = setupVault(1);
+    const created = await createInterest({ kind: "shallower", noteId: "note-0" });
+    expect(created.item.kind).toBe("shallower");
+    expect(created.item.text).toContain("broader, higher-level");
+    expect(created.stats.unsentInterests).toBe(1);
+
+    const sent = await sendInterests();
+    expect(sent.count).toBe(1);
+    const digest = fs.readFileSync(path.join(root, "data", sent.file), "utf8");
+    expect(digest).toContain("## Go shallower");
+    expect(digest).toContain("note-0");
+    expect(digest).toContain("broader, higher-level");
+  });
+
+  it("rejects empty highlights and cards", async () => {
+    setupVault(1);
+    await expect(createInterest({ kind: "highlight", noteId: "note-0", text: "  " })).rejects.toThrow("nothing to save");
+    await expect(createInterest({ kind: "card", noteId: "note-0", title: "Empty" })).rejects.toThrow("nothing to save");
   });
 });
 
@@ -208,10 +241,10 @@ describe("feed service", () => {
     const started = await startQuiz();
     expect(started.quiz.total).toBe(3);
     for (let index = 0; index < started.quiz.total; index++) {
-      await answerQuiz({ quizId: started.quiz.id, questionIndex: index, selectedIndex: started.quiz.questions[index].options.length - 1, elapsedMs: 1200 });
+      await answerQuiz({ quizId: started.quiz.id, questionIndex: index, selectedIndex: wrongOptionIndex(started.quiz.questions[index]), elapsedMs: 1200 });
     }
     const summary = await completeQuiz({ quizId: started.quiz.id });
-    expect(summary.score).toBeLessThan(3);
+    expect(summary.score).toBe(0);
     const resumed = await getFeedPage(8);
     expect(resumed.locked).toBe(false);
     expect(resumed.items.some((item) => item.type === "idea")).toBe(true);

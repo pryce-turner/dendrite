@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import type { FeedIdea, Stats } from "@/lib/types";
+import { api } from "./api";
 import { domainClasses, domainLabel } from "./domain";
 import { HighlightBar, HighlightNotice, useHighlight } from "./Highlight";
 import InterestComposer from "./InterestComposer";
 import { sourceLabel } from "./sources";
-import { CheckIcon, ChevronIcon, SparkIcon } from "./icons";
+import { CheckIcon, ChevronIcon, SparkIcon, ZoomOutIcon } from "./icons";
 
 interface PostCardProps {
   idea: FeedIdea;
@@ -19,7 +20,27 @@ interface PostCardProps {
 export default function PostCard({ idea, expanded, onToggle, onOpenNote, onInterestSaved }: PostCardProps) {
   const [showDeepDive, setShowDeepDive] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
+  const [shallower, setShallower] = useState<"idle" | "saving" | "saved">("idle");
+  const [shallowerNotice, setShallowerNotice] = useState<string | null>(null);
   const { contentRef, selectedText, saving, notice, save, clear } = useHighlight(idea.id, onInterestSaved, expanded);
+
+  async function goShallower() {
+    if (shallower !== "idle") return;
+    setShallower("saving");
+    setShallowerNotice(null);
+    try {
+      const result = await api<{ stats: Stats }>("/api/interests", {
+        method: "POST",
+        body: JSON.stringify({ kind: "shallower", noteId: idea.id }),
+      });
+      onInterestSaved(result.stats);
+      setShallower("saved");
+      setShallowerNotice("Shallower signal saved to the interest inbox. Hermes will broaden this topic.");
+    } catch (error) {
+      setShallower("idle");
+      setShallowerNotice(error instanceof Error ? error.message : "Could not save the shallower signal");
+    }
+  }
 
   return (
     <>
@@ -74,6 +95,9 @@ export default function PostCard({ idea, expanded, onToggle, onOpenNote, onInter
                 <button type="button" onClick={() => setCardOpen(true)} className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-white/60 px-3 py-1.5 text-[12px] font-medium text-stone-600 transition hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]">
                   Make card
                 </button>
+                <button type="button" onClick={() => void goShallower()} disabled={shallower !== "idle"} title="Signal that you need a broader, higher-level view of this topic" className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-white/60 px-3 py-1.5 text-[12px] font-medium text-stone-600 transition hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)] disabled:opacity-60">
+                  {shallower === "saved" ? <CheckIcon className="h-3.5 w-3.5" /> : <ZoomOutIcon className="h-3.5 w-3.5" />}{shallower === "saving" ? "Sending…" : shallower === "saved" ? "Shallower asked" : "Go shallower"}
+                </button>
                 {idea.deepDive && (
                   <button type="button" onClick={() => setShowDeepDive((value) => !value)} aria-expanded={showDeepDive} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-white/60 px-3 py-1.5 text-[12px] font-medium text-stone-600 transition hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]">
                     <SparkIcon className="h-3.5 w-3.5" />{showDeepDive ? "Hide deep dive" : "Go deeper"}
@@ -83,6 +107,7 @@ export default function PostCard({ idea, expanded, onToggle, onOpenNote, onInter
             </div>
 
             <HighlightNotice notice={notice} />
+            <HighlightNotice notice={shallowerNotice} />
 
             {showDeepDive && idea.deepDive && (
               <div className="rise-in mt-3 rounded-xl border border-[var(--accent)]/15 bg-[var(--accent)]/[0.045] px-3.5 py-3">

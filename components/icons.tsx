@@ -69,6 +69,15 @@ export function SparkIcon(props: IconProps) {
   );
 }
 
+export function ZoomOutIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden {...props}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20.5 20.5-4.8-4.8M8.5 11h5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function ChevronIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden {...props}>

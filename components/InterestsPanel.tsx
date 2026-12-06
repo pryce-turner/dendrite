@@ -92,7 +92,7 @@ export default function InterestsPanel({ onClose, onStats }: InterestsPanelProps
           <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-stone-500">Interest inbox</p>
           <h2 id="interests-title" className="mt-0.5 font-serif text-[22px] font-semibold tracking-tight text-stone-900">Seed the dream</h2>
           <p className="mt-1 text-[12px] leading-relaxed text-stone-500">
-            Highlights and cards stay here until you hand them to Hermes. Sending writes a markdown digest under <code>data/handoff/</code>.
+            Highlights, cards, and Go shallower signals stay here until you hand them to Hermes. Sending writes a markdown digest under <code>data/handoff/</code>.
           </p>
         </div>
         <button type="button" onClick={onClose} className="-mr-2 -mt-1 ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full text-stone-500 transition hover:bg-white/70 hover:text-stone-800" aria-label="Close">
@@ -117,14 +117,14 @@ export default function InterestsPanel({ onClose, onStats }: InterestsPanelProps
         {!loading && items.length === 0 && (
           <div className="rounded-xl border border-dashed border-[var(--line)] px-4 py-8 text-center">
             <p className="text-[13px] text-stone-500">Nothing captured yet.</p>
-            <p className="mt-1 text-[11.5px] text-stone-500">Select text in an open idea to save a highlight, or use “Make card”.</p>
+            <p className="mt-1 text-[11.5px] text-stone-500">Select text in an open idea to save a highlight, use “Make card”, or tap “Go shallower”.</p>
           </div>
         )}
         {items.map((item) => (
           <article key={item.id} className={`rounded-xl border border-[var(--line)] px-3.5 py-3 ${item.sentAt ? "bg-white/35" : "bg-white/70"}`}>
             <div className="flex items-center gap-2">
               <span className="shrink-0 rounded-full border border-[var(--line)] bg-white/70 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-stone-500">
-                {item.kind === "highlight" ? "Highlight" : "Card"}
+                {item.kind === "highlight" ? "Highlight" : item.kind === "shallower" ? "Go shallower" : "Card"}
               </span>
               <span className="min-w-0 truncate text-[11px] text-stone-500">{item.noteTitle} · {domainLabel(item.domain)}</span>
               {item.sentAt && <span className="ml-auto shrink-0 text-[10px] font-medium text-emerald-700">Sent</span>}

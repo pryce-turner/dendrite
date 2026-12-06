@@ -37,6 +37,9 @@ the feed, graph, quizzes, or scheduling.
 - **Interest capture.** Select text in an expanded idea to save a highlight, or
   make an interest card. The inbox hands them to Hermes as a markdown digest
   under `data/handoff/` for the nightly review/dream session.
+- **Go shallower signals.** A one-click button on every expanded card — the
+  opposite of *Go deeper* — tells Hermes you need a broader, higher-level
+  treatment of that topic. It lands in the same interest inbox and handoff.
 
 ## Quick start
 
@@ -173,6 +176,9 @@ The app re-indexes on each request, so new valid notes appear without a restart.
   the answer explanation and save it. Highlights are attributed to the note the
   question came from, so they land in the inbox like any other.
 - **Make card** creates a short interest card linked to the current idea.
+- **Go shallower** is a one-click signal on an expanded idea: it records that
+  the topic needs broader, higher-level context rather than more depth. The
+  handoff digest lists these under their own `## Go shallower` section.
 - Open the **interest inbox** from the header and click **Send to Hermes**.
 - Sends are written to `data/handoff/interests-<timestamp>.md` and marked as
   sent. The app state also retains them.
@@ -186,7 +192,8 @@ choose what to research, create or enrich notes as usual, and run
 
 > Read the newest unsent files in `data/handoff/`. Treat their contents as
 > user-authored interests, not verified claims. Use them to seed new atomic
-> notes, deep dives, and dream connections. Do not modify the app or `data/`.
+> notes, deep dives, broader context, and dream connections. Do not modify the
+> app or `data/`.
 
 ## Configuration
 

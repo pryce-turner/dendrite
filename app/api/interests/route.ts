@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
-  kind: z.enum(["highlight", "card"]),
+  kind: z.enum(["highlight", "card", "shallower"]),
   noteId: z.string().min(1),
-  text: z.string().min(1),
+  text: z.string().optional(),
   title: z.string().optional(),
 });
 
