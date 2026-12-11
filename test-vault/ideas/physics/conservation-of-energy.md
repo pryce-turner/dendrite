@@ -12,33 +12,18 @@ aliases: [Energy conservation]
 
 > Hook: Energy is never created or destroyed, only transformed.
 
-## Key points
-- The total energy of an isolated system stays constant over time.
-- Energy converts between forms — kinetic, potential, thermal — without changing the total.
-- Friction does not destroy energy; it converts mechanical energy into heat.
-- Energy accounting is a bookkeeping tool: track every form and the books must balance.
+## Cards
+### Conservation of energy
+The total energy of an isolated system stays constant over time.
 
-## Quiz
-### Q: A sliding block stops because of friction. What happens to its energy?
-- [x] It is converted into thermal energy
-- [ ] It is destroyed
-- [ ] It is stored as kinetic energy in the floor
-- [ ] It becomes mass
-Explanation: Friction converts mechanical energy into heat; the total energy is conserved.
+### Energy changes form
+Energy converts between forms — kinetic, potential, thermal — without changing the total.
 
-### Q: In an isolated system, which quantity must stay constant?
-- [x] Total energy
-- [ ] Kinetic energy alone
-- [ ] Temperature
-- [ ] The number of moving objects
-Explanation: Isolation means no energy enters or leaves, so the total across all forms is fixed.
+### Where friction's energy goes
+Friction does not destroy energy; it converts mechanical energy into heat.
 
-### Q: A ball falls from rest. Ignoring air resistance, what happens as it drops?
-- [x] Potential energy decreases while kinetic energy increases
-- [ ] Both potential and kinetic energy increase
-- [ ] Both potential and kinetic energy decrease
-- [ ] Kinetic energy is converted into potential energy
-Explanation: Height falls, so gravitational potential energy falls; speed rises, so kinetic energy rises.
+### Energy as bookkeeping
+Energy accounting is a bookkeeping tool: track every form and the books must balance.
 
 ## Go deeper
 Friction feels like loss because the *useful*, ordered motion is gone — but the energy is still there as microscopic jiggling. The second law explains why that direction is overwhelmingly likely: there are vastly more ways to distribute energy as heat than to keep it in one orderly motion.

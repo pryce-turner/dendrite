@@ -36,7 +36,6 @@ export interface ParsedNote {
   sources: string[];
   aliases: string[];
   hook: string;
-  keyPoints: string[];
   deepDive: string;
   questions: QuizQuestion[];
   cards: FlashCard[];
@@ -44,7 +43,7 @@ export interface ParsedNote {
   prereqLinks: WikilinkRef[];
   bodyLinks: WikilinkRef[];
   isConcept: boolean;
-  hasKeyPoints: boolean;
+  hasCards: boolean;
   warnings: string[];
   errors: string[];
 }
@@ -54,7 +53,7 @@ export interface GraphNode {
   title: string;
   domain: string;
   isConcept: boolean;
-  hasKeyPoints: boolean;
+  hasCards: boolean;
 }
 
 export type EdgeKind = "related" | "prereq" | "body";
@@ -98,7 +97,6 @@ export interface FeedSettings {
 }
 
 export interface HarvestConfig {
-  keyPoints: string[];
   quiz: string[];
   related: string[];
   hook: string[];
@@ -293,13 +291,39 @@ export interface FeedRelatedIdea {
   domain: string;
 }
 
+/**
+ * One flash card served in the feed — learning mode. The same card (same key)
+ * is reviewed in action potentials; only the mode differs.
+ */
 export interface FeedIdea {
+  /** The card's review key, `<noteId>::card:<hash>`; also its feed id. */
+  id: string;
+  noteId: string;
+  noteTitle: string;
+  domain: string;
+  tags: string[];
+  /** Card front: the specific concept. */
+  title: string;
+  /** Card back: the explanation. */
+  body: string;
+  origin: ReviewOrigin;
+  edited: boolean;
+  deepDive: string;
+  sources: string[];
+  related: FeedRelatedIdea[];
+  prerequisites: FeedRelatedIdea[];
+  seen: boolean;
+}
+
+/** A whole note, as opened from a link: its cards in order. */
+export interface NoteView {
   id: string;
   title: string;
   domain: string;
   tags: string[];
   hook: string;
-  keyPoints: string[];
+  isConcept: boolean;
+  cards: { key: string; front: string; back: string; edited: boolean; seen: boolean }[];
   deepDive: string;
   sources: string[];
   related: FeedRelatedIdea[];

@@ -89,7 +89,7 @@ function buildGraph(notes: ParsedNote[], index: Map<string, ParsedNote>, warning
     title: note.title,
     domain: note.domain,
     isConcept: note.isConcept,
-    hasKeyPoints: note.hasKeyPoints,
+    hasCards: note.hasCards,
   }));
   const edgeMap = new Map<string, GraphEdge>();
   const prereqs: Record<string, string[]> = {};
@@ -174,13 +174,13 @@ export function buildVaultIndex(input: { root: string; files: VaultFile[]; signa
 
   const index = resolutionIndex(notes);
   const graph = buildGraph(notes, index, warnings);
-  const domains = [...new Set(notes.filter((note) => note.hasKeyPoints).map((note) => note.domain))].sort();
+  const domains = [...new Set(notes.filter((note) => note.hasCards).map((note) => note.domain))].sort();
   return {
     root: input.root,
     signature: input.signature,
     notes,
     byId,
-    feedNotes: notes.filter((note) => note.hasKeyPoints),
+    feedNotes: notes.filter((note) => note.hasCards),
     domains,
     graph,
     warnings,

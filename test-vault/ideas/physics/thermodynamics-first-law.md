@@ -12,33 +12,18 @@ aliases: [First law of thermodynamics]
 
 > Hook: Change in internal energy equals heat added minus work done.
 
-## Key points
-- The first law is energy conservation written for thermal systems: $\Delta U = Q - W$.
-- $Q$ is heat added to the system; $W$ is work done by the system.
-- For an isolated system, $Q = 0$ and $W = 0$, so internal energy is constant.
-- Friction is a reminder that work can become internal energy without any energy disappearing.
+## Cards
+### The first law of thermodynamics
+The first law is energy conservation written for thermal systems: $\Delta U = Q - W$.
 
-## Quiz
-### Q: Which equation states the first law of thermodynamics?
-- [x] ΔU = Q − W
-- [ ] ΔU = Q + W
-- [ ] ΔU = mgh
-- [ ] ΔU = ½mv²
-Explanation: Internal energy change equals heat added minus work done by the system.
+### Sign convention for Q and W
+$Q$ is heat added to the system; $W$ is work done by the system.
 
-### Q: An isolated system exchanges no heat and does no work. What happens to its internal energy?
-- [x] It stays constant
-- [ ] It always increases
-- [ ] It always decreases
-- [ ] It depends only on temperature
-Explanation: With Q and W both zero, ΔU = 0; internal energy is unchanged.
+### Internal energy of an isolated system
+For an isolated system, $Q = 0$ and $W = 0$, so internal energy is constant.
 
-### Q: A block slides to a stop because of friction. How does the first law describe this?
-- [x] Mechanical work becomes internal (thermal) energy
-- [ ] Energy is destroyed by friction
-- [ ] Internal energy disappears
-- [ ] The first law does not apply to friction
-Explanation: Friction converts ordered mechanical motion into internal energy; total energy is conserved.
+### Friction and internal energy
+Friction is a reminder that work can become internal energy without any energy disappearing.
 
 ## Related
 - [[Conservation of energy]] — the general principle behind the first law

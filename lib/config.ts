@@ -10,7 +10,6 @@ const DEFAULT_CONFIG: AppConfig = {
     ignore: [".obsidian", ".trash", ".git", "node_modules"],
   },
   harvest: {
-    keyPoints: ["Key points", "Key takeaways", "Takeaways", "Points", "Main points"],
     quiz: ["Quiz", "Questions", "Check yourself"],
     related: ["Related", "See also", "Connections", "Related concepts"],
     hook: ["Hook", "Big idea", "TL;DR"],

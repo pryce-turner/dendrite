@@ -31,9 +31,6 @@ ${input.prereqs ? `prereqs: [${input.prereqs.map((item) => `"[[${item}]]"`).join
 
 ${input.body ?? "An idea."}
 
-## Key points
-- A point.
-
 ## Quiz
 ### Q: Which one?
 - [x] A

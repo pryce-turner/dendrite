@@ -21,11 +21,6 @@ tags: [test]
 
 > Hook: A compact hook for note ${index}.
 
-## Key points
-- First point for note ${index}.
-- Second point for note ${index}.
-- Third point for note ${index}.
-
 ## Quiz
 ### Q: Which option is correct for note ${index} Q1?
 - [x] Alpha ${index}
@@ -158,8 +153,9 @@ describe("feed service", () => {
       await answerQuiz({ quizId: started.quiz.id, questionIndex: index, rating: 3, elapsedMs: 1200 });
     }
     await completeQuiz({ quizId: started.quiz.id });
+    // The next round serves fresh cards before its own gate.
     const resumed = await getFeedPage(8);
-    expect(resumed.locked).toBe(false);
+    expect(resumed.items.filter((item) => item.type === "idea")).toHaveLength(5);
   });
 
   it("a fresh session re-serves this round's ideas above the gate", async () => {
@@ -234,7 +230,6 @@ describe("feed service", () => {
     const summary = await completeQuiz({ quizId: started.quiz.id });
     expect(summary.score).toBe(0);
     const resumed = await getFeedPage(8);
-    expect(resumed.locked).toBe(false);
     expect(resumed.items.some((item) => item.type === "idea")).toBe(true);
     const state = JSON.parse(fs.readFileSync(path.join(root, "data", "state.json"), "utf8")) as { cards: Record<string, unknown>; reviews: unknown[] };
     expect(Object.keys(state.cards).length).toBeGreaterThanOrEqual(3);
@@ -249,11 +244,6 @@ id: note-0
 ---
 
 # Test note 0
-
-## Key points
-- First point.
-- Second point.
-- Third point.
 
 ## Quiz
 ### Q: Which option is correct for note 0 Q1?
@@ -273,6 +263,45 @@ Highlight: ${highlightId}
 - [[Test note 0]]
 `;
 }
+
+describe("cards in the feed", () => {
+  it("serves one card per post, marks cards seen one at a time, and reviews only seen cards", async () => {
+    const root = setupVault(1);
+    fs.writeFileSync(path.join(root, "ideas", "physics", "note-0.md"), cardsNoteMarkdown("none"), "utf8");
+    invalidateVaultCache();
+    const page = await getFeedPage(8);
+    const ideas = page.items.flatMap((item) => (item.type === "idea" ? [item.idea] : []));
+    expect(ideas.map((idea) => idea.title)).toEqual(["Entropy", "Free energy"]);
+    expect(ideas[0]).toMatchObject({ noteId: "note-0", noteTitle: "Test note 0", body: "How many microstates are consistent with a macrostate.", seen: false });
+    expect(ideas[0].id).toMatch(/^note-0::card:[0-9a-f]{16}$/);
+
+    const first = await markSeen(ideas[0].id);
+    expect(first.firstTime).toBe(true);
+    expect(first.stats.seenCount).toBe(1);
+    const again = await markSeen(ideas[0].id);
+    expect(again.firstTime).toBe(false);
+
+    const state = JSON.parse(fs.readFileSync(path.join(root, "data", "state.json"), "utf8")) as { seen: Record<string, unknown> };
+    expect(Object.keys(state.seen)).toEqual([ideas[0].id]);
+  });
+
+  it("migrates note-level seen state to the note's cards", async () => {
+    const root = setupVault(1);
+    fs.writeFileSync(path.join(root, "ideas", "physics", "note-0.md"), cardsNoteMarkdown("none"), "utf8");
+    invalidateVaultCache();
+    fs.mkdirSync(path.join(root, "data"), { recursive: true });
+    const seen = { firstSeenAt: "2026-11-10T12:00:00.000Z", lastSeenAt: "2026-11-10T12:00:00.000Z", seenCount: 1 };
+    fs.writeFileSync(path.join(root, "data", "state.json"), JSON.stringify({ version: 1, seen: { "note-0": seen }, feed: { order: ["note-0"], cursor: 1, servedSinceQuiz: 0, batch: ["note-0"], resurface: [], domainsSignature: "physics", vaultSignature: "old", lastServedAt: null } }));
+    resetStoreForTests();
+    const page = await getFeedPage(8);
+    expect(page.items.filter((item) => item.type === "idea")).toHaveLength(0);
+    expect(page.stats.seenCount).toBe(2);
+    const state = JSON.parse(fs.readFileSync(path.join(root, "data", "state.json"), "utf8")) as { seen: Record<string, unknown>; feed: { order: string[]; batch: string[] } };
+    expect(Object.keys(state.seen).every((key) => key.startsWith("note-0::card:"))).toBe(true);
+    expect(state.feed.order.every((key) => key.startsWith("note-0::card:"))).toBe(true);
+    expect(state.feed.batch).toEqual([]);
+  });
+});
 
 describe("flash cards", () => {
   it("shows legacy questions as cards under their original FSRS key", async () => {

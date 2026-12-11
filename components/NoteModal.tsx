@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FeedIdea } from "@/lib/types";
+import type { NoteView } from "@/lib/types";
 import { api } from "./api";
 import { domainClasses, domainLabel } from "./domain";
 import { XIcon } from "./icons";
@@ -15,7 +15,7 @@ interface NoteModalProps {
 }
 
 interface NoteResponse {
-  idea: FeedIdea;
+  note: NoteView;
 }
 
 /**
@@ -34,14 +34,14 @@ export default function NoteModal({ noteId, onClose, onOpenNote }: NoteModalProp
 }
 
 function NoteBody({ noteId, onOpenNote }: { noteId: string; onOpenNote: (noteId: string) => void }) {
-  const [idea, setIdea] = useState<FeedIdea | null>(null);
+  const [idea, setIdea] = useState<NoteView | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api<NoteResponse>(`/api/notes/${encodeURIComponent(noteId)}`)
       .then((data) => {
-        if (!cancelled) setIdea(data.idea);
+        if (!cancelled) setIdea(data.note);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "Could not load note");
@@ -69,16 +69,17 @@ function NoteBody({ noteId, onOpenNote }: { noteId: string; onOpenNote: (noteId:
       <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] ${domainClasses(idea.domain)}`}>{domainLabel(idea.domain)}</span>
       <h2 id="note-title" className="mt-2 font-serif text-[23px] font-semibold leading-tight tracking-tight text-stone-900">{idea.title}</h2>
       {idea.hook && <p className="mt-1.5 text-[13px] leading-relaxed text-stone-500">{idea.hook}</p>}
-      {idea.keyPoints.length > 0 ? (
-        <ul className="mt-4 space-y-2.5">
-          {idea.keyPoints.map((point, index) => (
-            <li key={`modal-point-${index}`} className="prose-idea flex gap-2.5">
-              <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]/60" /><span>{point}</span>
+      {idea.cards.length > 0 ? (
+        <ol className="mt-4 space-y-2.5" data-testid="note-cards">
+          {idea.cards.map((card) => (
+            <li key={card.key} className="rounded-xl border border-[var(--line)] bg-white/55 px-3.5 py-3">
+              <p className="font-serif text-[15.5px] font-semibold leading-snug text-stone-900">{card.front}</p>
+              <p className="prose-idea mt-1 whitespace-pre-wrap">{card.back}</p>
             </li>
           ))}
-        </ul>
+        </ol>
       ) : (
-        <p className="mt-4 rounded-xl border border-[var(--line)] bg-white/50 px-3.5 py-3 text-[12.5px] leading-relaxed text-stone-500">This is a concept hub: it connects ideas in the graph and is not a feed post.</p>
+        <p className="mt-4 rounded-xl border border-[var(--line)] bg-white/50 px-3.5 py-3 text-[12.5px] leading-relaxed text-stone-500">This is a concept hub: it connects ideas in the graph and has no cards of its own.</p>
       )}
       {idea.deepDive && (
         <div className="mt-4 rounded-xl border border-[var(--accent)]/15 bg-[var(--accent)]/[0.045] px-3.5 py-3">

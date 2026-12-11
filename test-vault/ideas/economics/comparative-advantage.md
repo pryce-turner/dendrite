@@ -12,33 +12,18 @@ aliases: [Comparative advantage]
 
 > Hook: Trade pays even when one side is better at everything.
 
-## Key points
-- Comparative advantage means producing a good at a lower opportunity cost than someone else.
-- Absolute advantage means producing more with the same resources; it is not required for beneficial trade.
-- Specialising where opportunity cost is lowest and trading expands total output.
-- Comparative advantage explains why individuals and countries trade even with unequal abilities.
+## Cards
+### Comparative advantage
+Comparative advantage means producing a good at a lower opportunity cost than someone else.
 
-## Quiz
-### Q: Country A gives up 2 units of wine to make 1 unit of cloth; Country B gives up 3. Who has the comparative advantage in cloth?
-- [x] Country A, because its opportunity cost is lower
-- [ ] Country B, because 3 is larger
-- [ ] Neither, because wine matters more
-- [ ] Both equally, because both make cloth
-Explanation: Comparative advantage looks at the lower opportunity cost, which is A's 2 units of wine.
+### Absolute advantage
+Absolute advantage means producing more with the same resources; it is not required for beneficial trade.
 
-### Q: Comparative advantage is determined by what?
-- [x] The lower opportunity cost of producing a good
-- [ ] The larger absolute output of a good
-- [ ] The higher price of a good
-- [ ] The country with more workers
-Explanation: Absolute output is not the test; the cost in forgone alternatives is.
+### Gains from specialisation
+Specialising where opportunity cost is lowest and trading expands total output.
 
-### Q: What does absolute advantage mean?
-- [x] Producing more output with the same resources
-- [ ] Producing at a lower opportunity cost
-- [ ] Having no trade partners
-- [ ] Charging the lowest price
-Explanation: Absolute advantage compares productivity with identical inputs, not opportunity cost.
+### Why unequal partners still trade
+Comparative advantage explains why individuals and countries trade even with unequal abilities.
 
 ## Related
 - [[Opportunity cost]] — the basis for comparing production

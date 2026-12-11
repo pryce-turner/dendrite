@@ -80,35 +80,7 @@ function stripCodeFences(content: string): string {
   return content.replace(/```[\s\S]*?```/g, "").replace(/~~~[\s\S]*?~~~/g, "");
 }
 
-function parseKeyPoints(lines: string[], headings: Heading[], harvest: HarvestConfig): string[] {
-  const heading = headings.find((candidate) => candidate.level >= 2 && matchesAlias(candidate.text, harvest.keyPoints));
-  if (!heading) return [];
-  const { start, end } = sectionBounds(headings, heading, lines.length);
-  const points: string[] = [];
-  let current: string | null = null;
-  for (let i = start; i < end; i++) {
-    const line = lines[i];
-    const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
-    if (bullet) {
-      const text = bullet[1];
-      if (/^\[[ xX]\]\s+/.test(text)) continue;
-      if (current) points.push(stripMarkdown(current));
-      current = text;
-    } else if (current && /^\s{2,}\S/.test(line) && line.trim()) {
-      current += ` ${line.trim()}`;
-    } else if (line.trim()) {
-      if (current) points.push(stripMarkdown(current));
-      current = null;
-    } else if (current) {
-      points.push(stripMarkdown(current));
-      current = null;
-    }
-  }
-  if (current) points.push(stripMarkdown(current));
-  return points.filter((point) => point.length > 0);
-}
-
-function parseHook(content: string, keyPoints: string[], harvest: HarvestConfig): string {
+function parseHook(content: string, fallback: string, harvest: HarvestConfig): string {
   const aliases = harvest.hook.map((alias) => alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const pattern = new RegExp(
     `^\\s*>?\\s*(?:\\*\\*)?(?:${aliases.join("|")})(?:\\*\\*)?\\s*:\\s*(.+)$`,
@@ -119,7 +91,7 @@ function parseHook(content: string, keyPoints: string[], harvest: HarvestConfig)
     const hook = stripMarkdown(match[1]);
     if (hook) return hook;
   }
-  return keyPoints[0] ? firstSentence(keyPoints[0]) : "";
+  return fallback ? firstSentence(fallback) : "";
 }
 
 function parseQuestions(
@@ -359,13 +331,11 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
 
   const lines = content.split(/\r?\n/);
   const headings = findHeadings(lines);
-  const keyPoints = parseKeyPoints(lines, headings, options.harvest);
 
   const h1 = headings.find((heading) => heading.level === 1);
   const frontmatterTitle = typeof data.title === "string" && data.title.trim() ? data.title.trim() : "";
   const title = stripMarkdown(h1?.text ?? frontmatterTitle) || filename.replace(/\.md$/i, "");
 
-  const hook = parseHook(content, keyPoints, options.harvest);
   const deepDive = parseDeepDive(lines, headings, options.harvest);
   const { questions, errors: questionErrors, warnings: questionWarnings } = parseQuestions(lines, headings, options.harvest, title);
   errors.push(...questionErrors);
@@ -373,6 +343,7 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
   const { cards, errors: cardErrors, warnings: cardWarnings } = parseCards(lines, headings, options.harvest, title);
   errors.push(...cardErrors);
   warnings.push(...cardWarnings);
+  const hook = parseHook(content, cards[0]?.explanation ?? "", options.harvest);
 
   const normalizedContent = stripCodeFences(content);
   const bodyLinks = extractWikilinks(normalizedContent);
@@ -393,7 +364,6 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
   if (!explicitDomain) {
     warnings.push(`missing "domain" in frontmatter; using "${domain}" from ${domainSource === "folder" ? "folder name" : "fallback"}`);
   }
-  if (!isConcept && keyPoints.length === 0) errors.push("idea has no Key points section");
   if (!isConcept && questions.length === 0 && cards.length === 0) errors.push("idea has no valid Cards or Quiz questions");
   if (!isConcept && related.length + prereqLinks.length + bodyLinks.length === 0) {
     warnings.push("note has no wikilinks; it will be an orphan in the graph");
@@ -412,7 +382,6 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
     sources: asStringArray(data.sources),
     aliases,
     hook,
-    keyPoints,
     deepDive,
     questions,
     cards,
@@ -420,7 +389,7 @@ export function parseNote(raw: string, options: ParseNoteOptions): ParsedNote {
     prereqLinks: dedupeRefs(prereqLinks),
     bodyLinks: dedupeRefs(bodyLinks),
     isConcept,
-    hasKeyPoints: keyPoints.length > 0,
+    hasCards: cards.length > 0 || questions.length > 0,
     warnings,
     errors,
   };

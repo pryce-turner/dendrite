@@ -2,7 +2,7 @@ import type { KnowledgeGraph, ParsedNote, SeenRecord } from "./types";
 
 export function filterFeedCandidates(notes: ParsedNote[], activeDomains: string[]): ParsedNote[] {
   const active = new Set(activeDomains);
-  return notes.filter((note) => note.hasKeyPoints && active.has(note.domain));
+  return notes.filter((note) => note.hasCards && active.has(note.domain));
 }
 
 export interface FeedPlanInput {

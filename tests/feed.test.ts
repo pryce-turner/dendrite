@@ -38,7 +38,7 @@ describe("domain filtering and ordering", () => {
     const filtered = filterFeedCandidates([
       makeNote({ id: "p", domain: "physics" }),
       makeNote({ id: "e", domain: "economics" }),
-      makeNote({ id: "hub", domain: "physics", hasKeyPoints: false }),
+      makeNote({ id: "hub", domain: "physics", hasCards: false }),
     ], ["physics", "economics"]);
     expect(filtered.map((note) => note.id)).toEqual(["p", "e"]);
   });

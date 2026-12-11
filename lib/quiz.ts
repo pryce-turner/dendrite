@@ -26,7 +26,7 @@ interface Decorated {
 function decorate(input: QuizSelectionInput): Decorated[] {
   const nowMs = input.now.getTime();
   return input.candidates
-    .filter((candidate) => Boolean(input.seen[candidate.noteId]))
+    .filter((candidate) => Boolean(input.seen[candidate.key] ?? input.seen[candidate.noteId]))
     .map((candidate) => {
       const key = candidate.key;
       const card = input.cards[key];
@@ -39,7 +39,7 @@ function decorate(input: QuizSelectionInput): Decorated[] {
         due: !card || dueMs <= nowMs,
         stability: card?.stability ?? 0,
         retrievability: retrievability(card, input.now),
-        lastSeenMs: Date.parse(input.seen[candidate.noteId]?.lastSeenAt ?? "1970-01-01"),
+        lastSeenMs: Date.parse((input.seen[candidate.key] ?? input.seen[candidate.noteId])?.lastSeenAt ?? "1970-01-01"),
       };
     });
 }

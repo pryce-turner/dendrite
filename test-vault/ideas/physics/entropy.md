@@ -12,33 +12,18 @@ aliases: [Disorder, Second law]
 
 > Hook: In an isolated system, disorder tends to increase.
 
-## Key points
-- Entropy measures how many microscopic arrangements produce the same macroscopic state.
-- The second law says the total entropy of an isolated system never decreases.
-- Heat flows spontaneously from hot to cold because that spreads energy over more arrangements.
-- Life can create local order, but only by increasing entropy somewhere else.
+## Cards
+### Entropy
+Entropy measures how many microscopic arrangements produce the same macroscopic state.
 
-## Quiz
-### Q: What does the second law of thermodynamics say about an isolated system?
-- [x] Its total entropy never decreases
-- [ ] Its total entropy never increases
-- [ ] Its temperature is always constant
-- [ ] Its energy increases over time
-Explanation: Entropy of an isolated system can stay the same in a reversible process, but cannot fall.
+### The second law
+The second law says the total entropy of an isolated system never decreases.
 
-### Q: Why does heat flow spontaneously from a hot object to a cold one?
-- [x] It spreads energy over more microscopic arrangements
-- [ ] Cold attracts heat with a stronger force
-- [ ] Heat has mass and falls downhill
-- [ ] Entropy decreases during heat transfer
-Explanation: Energy dispersal raises the number of accessible arrangements, which is an entropy increase.
+### Why heat flows hot to cold
+Heat flows spontaneously from hot to cold because that spreads energy over more arrangements.
 
-### Q: Entropy is best described as a measure of what?
-- [x] The number of microscopic arrangements matching a macrostate
-- [ ] The total energy of a system
-- [ ] The average speed of particles
-- [ ] The force between particles
-Explanation: Entropy counts arrangements (weighted by probability), not energy or speed directly.
+### Local order in living things
+Life can create local order, but only by increasing entropy somewhere else.
 
 ## Go deeper
 Entropy is often called "disorder", but that metaphor can mislead. A better picture is *spread*: energy and particles move toward the configurations that can be realised in more ways. A tidy desk is not forbidden, just improbable compared with the enormous number of messier arrangements.

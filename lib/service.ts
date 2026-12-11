@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dataDir, loadConfig } from "./config";
 import { filterFeedCandidates, planFeedPage, rankFeedCandidates } from "./feed";
-import { applyStreakActivity, displayStreak, levelForXp, weakestSeenNotes } from "./gamification";
+import { applyStreakActivity, displayStreak, levelForXp, noteIdOfKey, weakestSeenNotes } from "./gamification";
 import { applyEdit, reviewItemsForNote, type ReviewItem } from "./cards";
 import { selectQuizQuestions } from "./quiz";
 import { gradeCard, previewIntervals, RATINGS, type Grade } from "./scheduler";
@@ -14,6 +14,7 @@ import type {
   FeedItem,
   FeedRelatedIdea,
   FeedResponse,
+  NoteView,
   ParsedNote,
   InterestKind,
   InterestRecord,
@@ -48,14 +49,73 @@ function activeFeedCandidates(state: AppState, vault: VaultIndex): ParsedNote[] 
   return filterFeedCandidates(vault.feedNotes, state.settings.activeDomains);
 }
 
+/** Notes seen in full or in part, keyed by note id, for note-level ranking. */
+function seenNotes(state: AppState): AppState["seen"] {
+  const result: AppState["seen"] = {};
+  for (const [key, record] of Object.entries(state.seen)) result[noteIdOfKey(key)] = record;
+  return result;
+}
+
+export function noteSeen(state: AppState, noteId: string): boolean {
+  if (state.seen[noteId]) return true;
+  const prefix = `${noteId}::`;
+  return Object.keys(state.seen).some((key) => key.startsWith(prefix));
+}
+
+/** The feed serves cards. Notes are ranked (prereqs, graph neighbours), then
+ *  each note contributes its cards in vault order. */
 function rankIds(candidates: ParsedNote[], state: AppState, vault: VaultIndex, seed: string): string[] {
-  return rankFeedCandidates({
+  const noteIds = rankFeedCandidates({
     candidates,
-    seen: state.seen,
+    seen: seenNotes(state),
     graph: vault.graph,
     randomness: state.settings.randomness,
     rng: createRng(seed),
   });
+  return noteIds.flatMap((id) => (vault.byId[id] ? reviewItemsForNote(vault.byId[id]).map((item) => item.key) : []));
+}
+
+/** Review item for a feed key, or null when the card no longer exists. */
+function itemForKey(vault: VaultIndex, key: string): ReviewItem | null {
+  const note = vault.byId[noteIdOfKey(key)];
+  if (!note) return null;
+  return reviewItemsForNote(note).find((item) => item.key === key) ?? null;
+}
+
+/**
+ * State from when the feed served whole notes: `seen`, the order, the batch
+ * and reuptake held note ids. A seen note's cards were all on screen (as its
+ * key points), so each becomes a seen card. Idempotent.
+ */
+export function migrateNoteLevelState(state: AppState, vault: VaultIndex): boolean {
+  let changed = false;
+  for (const [key, record] of Object.entries(state.seen)) {
+    if (key.includes("::")) continue;
+    const note = vault.byId[key];
+    if (note) {
+      for (const item of reviewItemsForNote(note)) if (!state.seen[item.key]) state.seen[item.key] = { ...record };
+    }
+    delete state.seen[key];
+    changed = true;
+  }
+  const feed = state.feed;
+  if (feed.order.some((id) => !id.includes("::"))) {
+    feed.order = [];
+    feed.cursor = 0;
+    feed.domainsSignature = "";
+    changed = true;
+  }
+  if (feed.batch.some((id) => !id.includes("::"))) {
+    feed.batch = feed.batch.filter((id) => id.includes("::"));
+    changed = true;
+  }
+  if (feed.resurface.some((id) => !id.includes("::"))) {
+    feed.resurface = feed.resurface.flatMap((id) =>
+      id.includes("::") ? [id] : vault.byId[id] ? reviewItemsForNote(vault.byId[id]).map((item) => item.key) : [],
+    );
+    changed = true;
+  }
+  return changed;
 }
 
 function ensureSettings(state: AppState, config: AppConfig, vault: VaultIndex): boolean {
@@ -92,7 +152,7 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
   }
 
   if (feed.vaultSignature !== vault.signature) {
-    const validIds = new Set(candidates.map((note) => note.id));
+    const validIds = new Set(candidates.flatMap((note) => reviewItemsForNote(note).map((item) => item.key)));
     const filtered: string[] = [];
     let removedBeforeCursor = 0;
     feed.order.forEach((id, index) => {
@@ -101,8 +161,9 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
     });
     feed.cursor = Math.max(0, Math.min(feed.cursor - removedBeforeCursor, filtered.length));
     const inOrder = new Set(filtered);
-    const additions = candidates.filter((note) => !inOrder.has(note.id) && !state.seen[note.id]);
-    const ranked = rankIds(additions, state, vault, `${state.createdAt}:${activeKey}:${vault.signature}:${filtered.length}`);
+    const isNew = (key: string) => !inOrder.has(key) && !state.seen[key];
+    const additions = candidates.filter((note) => reviewItemsForNote(note).some((item) => isNew(item.key)));
+    const ranked = rankIds(additions, state, vault, `${state.createdAt}:${activeKey}:${vault.signature}:${filtered.length}`).filter(isNew);
     feed.order = [...filtered, ...ranked];
     feed.vaultSignature = vault.signature;
     return true;
@@ -157,19 +218,43 @@ function buildPrerequisites(note: ParsedNote, vault: VaultIndex): FeedRelatedIde
     .map((node) => ({ id: node.id, title: node.title, label: node.title, domain: node.domain }));
 }
 
-export function toFeedIdea(note: ParsedNote, state: AppState, vault: VaultIndex): FeedIdea {
+export function toFeedIdea(item: ReviewItem, note: ParsedNote, state: AppState, vault: VaultIndex): FeedIdea {
+  const card = applyEdit(item, state.cardEdits);
+  return {
+    id: item.key,
+    noteId: note.id,
+    noteTitle: note.title,
+    domain: note.domain,
+    tags: note.tags,
+    title: card.front,
+    body: card.back,
+    origin: item.origin,
+    edited: card.edited,
+    deepDive: note.deepDive,
+    sources: note.sources,
+    related: buildRelated(note, vault),
+    prerequisites: buildPrerequisites(note, vault),
+    seen: Boolean(state.seen[item.key]),
+  };
+}
+
+export function toNoteView(note: ParsedNote, state: AppState, vault: VaultIndex): NoteView {
   return {
     id: note.id,
     title: note.title,
     domain: note.domain,
     tags: note.tags,
     hook: note.hook,
-    keyPoints: note.keyPoints,
+    isConcept: note.isConcept,
+    cards: reviewItemsForNote(note).map((item) => {
+      const card = applyEdit(item, state.cardEdits);
+      return { key: item.key, front: card.front, back: card.back, edited: card.edited, seen: Boolean(state.seen[item.key]) };
+    }),
     deepDive: note.deepDive,
     sources: note.sources,
     related: buildRelated(note, vault),
     prerequisites: buildPrerequisites(note, vault),
-    seen: Boolean(state.seen[note.id]),
+    seen: noteSeen(state, note.id),
   };
 }
 
@@ -186,6 +271,7 @@ export function computeStats(state: AppState, config: AppConfig, now = new Date(
   const cards = Object.values(state.cards);
   const masteredNotes = new Set<string>();
   for (const card of cards) if (card.reps >= 3 && card.lapses <= 1) masteredNotes.add(card.noteId);
+  // seenCount counts cards: the feed's unit.
   return {
     xp: state.xp,
     level: level.level,
@@ -230,9 +316,8 @@ function buildQuizAttempt(input: {
   const candidates: ReviewItem[] = [];
   const activeDomains = new Set(input.state.settings.activeDomains);
   for (const note of input.vault.notes) {
-    if (!input.state.seen[note.id]) continue;
     if (!activeDomains.has(note.domain)) continue;
-    candidates.push(...reviewItemsForNote(note));
+    candidates.push(...reviewItemsForNote(note).filter((item) => input.state.seen[item.key]));
   }
   const selected = selectQuizQuestions({
     candidates,
@@ -269,6 +354,7 @@ export async function getFeedPage(limit: number, options: { resume?: boolean } =
 
   const { result } = await updateState(config, (draft) => {
     ensureSettings(draft, config, vault);
+    migrateNoteLevelState(draft, vault);
     ensureFeedOrder(draft, vault);
     const plan = planFeedPage({
       order: draft.feed.order,
@@ -291,10 +377,11 @@ export async function getFeedPage(limit: number, options: { resume?: boolean } =
     const served = new Set<string>();
     const replay = options.resume ? draft.feed.batch.filter((id) => !plan.ideaIds.includes(id)) : [];
     for (const id of [...replay, ...plan.ideaIds]) {
-      const note = vault.byId[id];
-      if (!note || served.has(id) || !active.has(note.domain)) continue;
+      const note = vault.byId[noteIdOfKey(id)];
+      const item = itemForKey(vault, id);
+      if (!note || !item || served.has(id) || !active.has(note.domain)) continue;
       served.add(id);
-      items.push({ type: "idea", idea: toFeedIdea(note, draft, vault) });
+      items.push({ type: "idea", idea: toFeedIdea(item, note, draft, vault) });
     }
     draft.feed.batch.push(...plan.ideaIds.filter((id) => !draft.feed.batch.includes(id)));
     if (plan.ideaIds.length > 0) draft.feed.lastServedAt = now.toISOString();
@@ -356,35 +443,44 @@ export async function getFeedPage(limit: number, options: { resume?: boolean } =
   return result;
 }
 
-export async function markSeen(noteId: string): Promise<{ seen: FeedIdea; firstTime: boolean; stats: Stats }> {
+/**
+ * Mark a card seen (learning mode). A bare note id marks every card of that
+ * note, as when the whole note is opened from a link.
+ */
+export async function markSeen(id: string): Promise<{ firstTime: boolean; stats: Stats }> {
   const { config, vault } = getSnapshot();
-  const note = vault.byId[noteId];
+  const note = vault.byId[noteIdOfKey(id)];
   if (!note) throw new AppError(404, "note not found");
+  const items = reviewItemsForNote(note);
+  const keys = id.includes("::") ? items.filter((item) => item.key === id).map((item) => item.key) : items.map((item) => item.key);
+  if (keys.length === 0) throw new AppError(404, "card not found");
   const now = new Date();
   const { state, result } = await updateState(config, (draft) => {
-    const existing = draft.seen[noteId];
-    const firstTime = !existing;
-    if (existing) {
-      existing.lastSeenAt = now.toISOString();
-      existing.seenCount += 1;
-    } else {
-      draft.seen[noteId] = { firstSeenAt: now.toISOString(), lastSeenAt: now.toISOString(), seenCount: 1 };
-      if (note.hasKeyPoints) {
+    migrateNoteLevelState(draft, vault);
+    let firstTime = false;
+    for (const key of keys) {
+      const existing = draft.seen[key];
+      if (existing) {
+        existing.lastSeenAt = now.toISOString();
+        existing.seenCount += 1;
+      } else {
+        draft.seen[key] = { firstSeenAt: now.toISOString(), lastSeenAt: now.toISOString(), seenCount: 1 };
         draft.xp += config.gamification.xpPerIdea;
-        draft.streak = applyStreakActivity(draft.streak, now, config);
+        firstTime = true;
       }
     }
+    if (firstTime) draft.streak = applyStreakActivity(draft.streak, now, config);
     return { firstTime };
   });
-  return { seen: toFeedIdea(note, state, vault), firstTime: result.firstTime, stats: computeStats(state, config, now) };
+  return { firstTime: result.firstTime, stats: computeStats(state, config, now) };
 }
 
-export function getNoteView(noteId: string): { idea: FeedIdea; stats: Stats; settings: AppState["settings"] } {
+export function getNoteView(noteId: string): { note: NoteView; stats: Stats; settings: AppState["settings"] } {
   const { config, vault } = getSnapshot();
   const note = vault.byId[noteId];
   if (!note) throw new AppError(404, "note not found");
   const state = readState(config);
-  return { idea: toFeedIdea(note, state, vault), stats: computeStats(state, config), settings: state.settings };
+  return { note: toNoteView(note, state, vault), stats: computeStats(state, config), settings: state.settings };
 }
 
 export async function startQuiz(): Promise<{ quiz: PublicQuizAttempt; stats: Stats }> {
@@ -607,8 +703,9 @@ export async function updateSettings(input: {
 export async function resurfaceWeakest(limit = 5): Promise<{ resurfaced: FeedRelatedIdea[]; stats: Stats }> {
   const { config, vault } = getSnapshot();
   return updateState(config, (draft) => {
+    migrateNoteLevelState(draft, vault);
     const weakest = weakestIdeas(draft, vault, Math.max(1, Math.min(20, limit)));
-    draft.feed.resurface = weakest.map((idea) => idea.id);
+    draft.feed.resurface = weakest.flatMap((idea) => (vault.byId[idea.id] ? reviewItemsForNote(vault.byId[idea.id]).map((item) => item.key) : []));
     if (!draft.quiz.pending) {
       draft.feed.servedSinceQuiz = 0;
       draft.feed.batch = [];
@@ -732,7 +829,7 @@ function handoffMarkdown(items: InterestRecord[], now: Date): string {
   lines.push("## Suggested use", "");
   lines.push("- Prefer adding new atomic notes or Go deeper sections from these signals.");
   lines.push("- For Go shallower signals, step back: add or enrich broader, higher-level notes (overviews, concept hubs, prerequisites) and link them to the topic.");
-  lines.push("- Do not rewrite existing quiz questions or change note ids.");
+  lines.push("- Do not rename existing card concepts or change note ids.");
   lines.push("");
   return lines.join("\n");
 }
@@ -778,7 +875,7 @@ export function getGraphView(): {
       const card = Object.values(state.cards).find((item) => item.noteId === node.id);
       const reviews = reviewsByNote.get(node.id);
       const mastery = reviews && reviews.total > 0 ? reviews.good / reviews.total : card ? Math.min(1, card.reps / 5) : 0;
-      return { ...node, seen: Boolean(state.seen[node.id]), mastery: Number(mastery.toFixed(2)), reviews: reviews?.total ?? 0 };
+      return { ...node, seen: noteSeen(state, node.id), mastery: Number(mastery.toFixed(2)), reviews: reviews?.total ?? 0 };
     }),
     edges: vault.graph.edges.map((edge) => ({ from: edge.from, to: edge.to, weight: edge.weight })),
     domains: vault.domains,

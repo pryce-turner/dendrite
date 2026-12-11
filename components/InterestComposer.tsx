@@ -34,7 +34,7 @@ export default function InterestComposer({ idea, onClose, onSaved }: InterestCom
         method: "POST",
         body: JSON.stringify({
           kind: "card",
-          noteId: idea.id,
+          noteId: idea.noteId,
           title: title.trim(),
           text: text.trim() || title.trim(),
         }),
@@ -56,7 +56,7 @@ export default function InterestComposer({ idea, onClose, onSaved }: InterestCom
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-stone-500">Interest card</p>
             <h2 id="card-title" className="mt-0.5 font-serif text-[21px] font-semibold tracking-tight text-stone-900">What caught your attention?</h2>
             <p className="mt-1 text-[12px] leading-relaxed text-stone-500">
-              Linked to <span className="font-medium text-stone-700">{idea.title}</span>. Cards are sent to the nightly Hermes review, not to the vault.
+              Linked to <span className="font-medium text-stone-700">{idea.noteTitle}</span>. Cards are sent to the nightly Hermes review, not to the vault.
             </p>
           </div>
           <button type="button" onClick={onClose} className="-mr-2 -mt-1 ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full text-stone-500 transition hover:bg-white/70 hover:text-stone-800" aria-label="Close">

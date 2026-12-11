@@ -33,7 +33,6 @@ export function makeNote(overrides: Partial<ParsedNote> = {}): ParsedNote {
     sources: [],
     aliases: [],
     hook: "A hook.",
-    keyPoints: ["A point."],
     deepDive: "",
     questions: [makeQuestion()],
     cards: [],
@@ -41,7 +40,7 @@ export function makeNote(overrides: Partial<ParsedNote> = {}): ParsedNote {
     prereqLinks: [],
     bodyLinks: [],
     isConcept: false,
-    hasKeyPoints: true,
+    hasCards: true,
     warnings: [],
     errors: [],
     ...overrides,
@@ -88,7 +87,7 @@ export function makeGraph(input: {
     adjacency[edge.to]?.push(edge);
   }
   return {
-    nodes: input.ids.map((id) => ({ id, title: id, domain: "physics", isConcept: false, hasKeyPoints: true })),
+    nodes: input.ids.map((id) => ({ id, title: id, domain: "physics", isConcept: false, hasCards: true })),
     edges,
     adjacency,
     prereqs: input.prereqs ?? {},

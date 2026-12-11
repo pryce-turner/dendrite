@@ -22,7 +22,7 @@ export default function PostCard({ idea, expanded, onToggle, onOpenNote, onInter
   const [cardOpen, setCardOpen] = useState(false);
   const [shallower, setShallower] = useState<"idle" | "saving" | "saved">("idle");
   const [shallowerNotice, setShallowerNotice] = useState<string | null>(null);
-  const { contentRef, selectedText, saving, notice, save, clear } = useHighlight(idea.id, onInterestSaved, expanded);
+  const { contentRef, selectedText, saving, notice, save, clear } = useHighlight(idea.noteId, onInterestSaved, expanded);
 
   async function goShallower() {
     if (shallower !== "idle") return;
@@ -31,7 +31,7 @@ export default function PostCard({ idea, expanded, onToggle, onOpenNote, onInter
     try {
       const result = await api<{ stats: Stats }>("/api/interests", {
         method: "POST",
-        body: JSON.stringify({ kind: "shallower", noteId: idea.id }),
+        body: JSON.stringify({ kind: "shallower", noteId: idea.noteId }),
       });
       onInterestSaved(result.stats);
       setShallower("saved");
@@ -44,30 +44,23 @@ export default function PostCard({ idea, expanded, onToggle, onOpenNote, onInter
 
   return (
     <>
-      <article className="feed-card overflow-hidden rounded-2xl" data-testid="idea-post" data-note-id={idea.id}>
+      <article className="feed-card overflow-hidden rounded-2xl" data-testid="idea-post" data-note-id={idea.noteId} data-card-key={idea.id}>
         <button type="button" onClick={onToggle} aria-expanded={expanded} className="block w-full px-4 pb-3.5 pt-4 text-left sm:px-5">
           <span className="flex min-w-0 items-center gap-2">
             <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] ${domainClasses(idea.domain)}`}>{domainLabel(idea.domain)}</span>
             {idea.tags.slice(0, 2).map((tag) => <span key={tag} className="truncate text-[11px] text-stone-500">#{tag}</span>)}
             <ChevronIcon className={`ml-auto h-4 w-4 shrink-0 text-stone-400 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
           </span>
-          <span className="mt-2 block font-serif text-[19px] font-semibold leading-snug tracking-[-0.01em] text-stone-900">{idea.title}</span>
-          {idea.hook && <span className="mt-1 block text-[13.5px] leading-relaxed text-stone-600">{idea.hook}</span>}
+          <span className="mt-2 block truncate text-[11.5px] font-medium text-stone-500">{idea.noteTitle}</span>
+          <span className="mt-0.5 block font-serif text-[19px] font-semibold leading-snug tracking-[-0.01em] text-stone-900">{idea.title}</span>
         </button>
 
         {expanded && (
           <div ref={contentRef} className="rise-in border-t border-[var(--line)] px-4 pb-4 pt-3.5 sm:px-5">
-            <div className="prose-idea">
-              <p className="mb-2 flex items-center gap-2 font-sans text-[10.5px] font-semibold uppercase tracking-[0.14em] text-stone-400">Key points</p>
-              <ul className="space-y-2.5">
-                {idea.keyPoints.map((point, index) => (
-                  <li key={`${idea.id}-point-${index}`} className="flex gap-2.5">
-                    <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]/60" />
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
+            <div className="prose-idea space-y-2.5" data-testid="card-body">
+              {idea.body.split(/\n\n+/).map((paragraph, index) => <p key={`${idea.id}-p-${index}`}>{paragraph}</p>)}
             </div>
+            <button type="button" onClick={() => onOpenNote(idea.noteId)} className="mt-3 text-[11.5px] font-medium text-stone-500 underline decoration-stone-300 underline-offset-2 hover:text-[var(--accent-ink)]">All cards in {idea.noteTitle}</button>
 
             {idea.prerequisites.length > 0 && (
               <div className="mt-4">

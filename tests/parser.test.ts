@@ -20,12 +20,6 @@ aliases: [Energy conservation]
 
 > Hook: Energy is never created or destroyed, only transformed.
 
-## Key points
-- Total energy stays constant.
-- Energy converts between forms.
-  This continuation belongs to the second point.
-- Friction converts motion to heat.
-
 ## Quiz
 ### Q: A block stops due to friction. What happens to its energy?
 - [x] It becomes thermal energy
@@ -63,8 +57,7 @@ describe("parseNote", () => {
     expect(note.domain).toBe("physics");
     expect(note.tags).toEqual(["mechanics", "energy"]);
     expect(note.hook).toBe("Energy is never created or destroyed, only transformed.");
-    expect(note.keyPoints).toHaveLength(3);
-    expect(note.keyPoints[1]).toContain("This continuation belongs");
+    expect(note.hasCards).toBe(true);
     expect(note.questions).toHaveLength(3);
     expect(note.questions[1].explanation).toBe("No energy crosses the boundary.");
     expect(note.related).toHaveLength(2);
@@ -84,8 +77,8 @@ describe("parseNote", () => {
     expect(b.correctIndex).toBe(2);
   });
 
-  it("falls back to the first sentence of the first key point", () => {
-    const note = parse(`---\ndomain: physics\n---\n# Test\n\n## Key points\n- Energy moves. It also transforms.\n- Another point.\n`);
+  it("falls back to the first sentence of the first card", () => {
+    const note = parse(`---\ndomain: physics\n---\n# Test\n\n## Cards\n### Energy\nEnergy moves. It also transforms.\n`);
     expect(note.hook).toBe("Energy moves.");
   });
 
@@ -95,9 +88,6 @@ domain: physics
 id: broken
 ---
 # Broken
-
-## Key points
-- One.
 
 ## Quiz
 ### Q: Two correct?
@@ -120,16 +110,16 @@ Explanation: Fine.
     expect(note.errors.some((error) => error.includes("at least 2 options"))).toBe(true);
   });
 
-  it("flags an idea without key points or quiz", () => {
+  it("flags an idea without cards", () => {
     const note = parse(`---\ndomain: rust\nid: empty\n---\n# Empty\n`);
-    expect(note.errors).toContain("idea has no Key points section");
+    expect(note.hasCards).toBe(false);
     expect(note.errors).toContain("idea has no valid Cards or Quiz questions");
   });
 
   it("falls back to parent folder then general for domain", () => {
-    const physics = parse(`# Note\n\n## Key points\n- A.\n\n## Quiz\n### Q: Q?\n- [x] A\n- [ ] B\n`, "ideas/physics/name.md");
+    const physics = parse(`# Note\n\n## Quiz\n### Q: Q?\n- [x] A\n- [ ] B\n`, "ideas/physics/name.md");
     expect(physics.domain).toBe("physics");
-    const general = parse(`# Note\n\n## Key points\n- A.\n\n## Quiz\n### Q: Q?\n- [x] A\n- [ ] B\n`, "ideas/name.md");
+    const general = parse(`# Note\n\n## Quiz\n### Q: Q?\n- [x] A\n- [ ] B\n`, "ideas/name.md");
     expect(general.domain).toBe("general");
     expect(general.warnings.some((warning) => warning.includes("missing \"domain\""))).toBe(true);
   });
@@ -140,11 +130,6 @@ domain: stats
 id: rank-tests
 ---
 # Rank tests
-
-## Key points
-- Ranks trade power for robustness.
-- Ties need a correction.
-- Medians are not what they compare.
 
 ## Cards
 ### Kruskal-Wallis
@@ -176,9 +161,6 @@ Highlight: 0c0cdaf1-2648-486a-9383-db64a09341a3
 
   it("keeps a card's key when only its explanation changes", () => {
     const base = `# N
-
-## Key points
-- A.
 
 ## Cards
 ### Leiden clustering

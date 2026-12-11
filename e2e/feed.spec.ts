@@ -20,7 +20,7 @@ test("gate cannot be scrolled past and feed resumes after rating every card Forg
 
   const firstPost = page.getByTestId("idea-post").first();
   await firstPost.locator("button[aria-expanded]").click();
-  await expect(firstPost.getByText("Key points", { exact: true })).toBeVisible();
+  await expect(firstPost.getByTestId("card-body")).not.toBeEmpty();
 
   const gate = page.getByTestId("quiz-gate");
   await expect(gate).toBeVisible();
@@ -44,7 +44,7 @@ test("continue reading scrolls past the finished gate", async ({ page }) => {
 
   const firstPost = page.getByTestId("idea-post").first();
   await firstPost.locator("button[aria-expanded]").click();
-  await expect(firstPost.getByText("Key points", { exact: true })).toBeVisible();
+  await expect(firstPost.getByTestId("card-body")).not.toBeEmpty();
 
   const gate = page.getByTestId("quiz-gate").first();
   await expect(gate).toBeVisible();

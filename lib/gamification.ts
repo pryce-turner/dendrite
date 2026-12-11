@@ -49,14 +49,24 @@ export function displayStreak(streak: StreakState, now: Date, _config: AppConfig
   return gap <= 1 ? streak.current : 0;
 }
 
+/** A seen/review key is `<noteId>::...`; a bare note id is its own note. */
+export function noteIdOfKey(key: string): string {
+  const split = key.indexOf("::");
+  return split === -1 ? key : key.slice(0, split);
+}
+
 export function weakestSeenNotes(input: {
   seen: Record<string, SeenRecord>;
   cards: Record<string, { noteId: string; stability: number; lapses: number; due: string }>;
   limit: number;
 }): string[] {
   const stats = new Map<string, { stability: number; lapses: number; lastSeen: string }>();
-  for (const [noteId, seen] of Object.entries(input.seen)) {
-    stats.set(noteId, { stability: Number.POSITIVE_INFINITY, lapses: 0, lastSeen: seen.lastSeenAt });
+  // Seen is keyed by card (`<noteId>::card:<hash>`); weakness is per note.
+  for (const [key, seen] of Object.entries(input.seen)) {
+    const noteId = noteIdOfKey(key);
+    const entry = stats.get(noteId);
+    if (!entry) stats.set(noteId, { stability: Number.POSITIVE_INFINITY, lapses: 0, lastSeen: seen.lastSeenAt });
+    else if (seen.lastSeenAt > entry.lastSeen) entry.lastSeen = seen.lastSeenAt;
   }
   for (const card of Object.values(input.cards)) {
     const entry = stats.get(card.noteId);

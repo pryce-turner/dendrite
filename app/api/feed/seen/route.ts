@@ -5,6 +5,8 @@ import { AppError, markSeen } from "@/lib/service";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// `noteId` is a card key (`<noteId>::card:<hash>`) or a bare note id, which
+// marks every card of that note.
 const bodySchema = z.object({ noteId: z.string().min(1) });
 
 export async function POST(request: Request) {

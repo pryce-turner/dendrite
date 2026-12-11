@@ -9,12 +9,15 @@ you finish.
 
 ## Golden rules
 
-1. **One atomic idea per note**, stored at `ideas/<Domain>/<Title>.md`.
+1. **One topic per note, one concept per card.** Notes are stored at
+   `ideas/<Domain>/<Title>.md`; the note groups the cards, the cards are the
+   content.
 2. **Never modify or delete a note from the app.** Edit files directly.
 3. **Link, do not duplicate.** Search the vault for an existing note before
    creating one. Use `[[Exact note title]]` so Obsidian's graph stays connected.
-4. **Every idea note has a domain, 3–6 key points, and 2–5 multiple-choice
-   questions**, each with exactly one correct answer.
+4. **Every idea note has a domain and a `## Cards` section of 3–8 bite-size
+   flash cards.** There is no `## Key points` and no `## Quiz`: every point the
+   note makes is its own card.
 5. **Cite sources** in frontmatter when possible.
 6. **The vault must open cleanly in Obsidian.** Standard markdown, YAML
    frontmatter, and `[[wikilinks]]` only. No app-specific syntax.
@@ -24,15 +27,15 @@ you finish.
 
 ```
 vault/
-  ideas/<domain>/<Title>.md    # feed posts (one atomic idea per note)
+  ideas/<domain>/<Title>.md    # one topic per note; each card is a feed post
   concepts/<Name>.md           # optional hub notes, graph nodes only
   VAULT_SPEC.md                # this file (ignored by the app)
 ```
 
 - Domain folders are for humans; the app reads the `domain` frontmatter field.
   If it is missing, the parent folder name is used, then `general`.
-- Concept hubs are graph nodes. They are not served as feed posts unless they
-  also contain a `## Key points` section.
+- Concept hubs are graph nodes. They are not served in the feed unless they
+  also contain a `## Cards` section.
 
 ## Idea note format
 
@@ -51,29 +54,13 @@ aliases: [Energy conservation]  # optional
 
 > Hook: Energy is never created or destroyed, only transformed.
 
-## Key points
-- Total energy of an isolated system stays constant over time.
-- Energy converts between forms without loss of the total.
-- Friction converts mechanical energy to heat rather than destroying it.
-
-## Quiz
-### Q: A sliding block stops due to friction. What happens to its energy?
-- [x] It is converted into thermal energy
-- [ ] It is destroyed
-- [ ] It is stored as kinetic energy in the floor
-- [ ] It becomes mass
-Explanation: Friction converts mechanical energy into heat; the total is conserved.
-
-### Q: In an isolated system, which quantity stays constant?
-- [x] Total energy
-- [ ] Kinetic energy alone
-- [ ] Temperature
-- [ ] The number of moving objects
-Explanation: Isolation means no energy enters or leaves.
-
 ## Cards
 ### Conservation of energy
 In an isolated system the total energy stays constant; it only changes form.
+
+### Energy changes form without changing the total
+Energy converts between kinetic, potential and thermal forms, and the sum
+stays the same at every step.
 
 ### Where friction's energy goes
 Friction turns ordered motion into heat. The mechanical energy is gone, but the
@@ -104,24 +91,25 @@ is overwhelmingly likely.
 
 ### Sections
 
-- `# Title` — the post title. Fall back to the filename if absent.
-- `> Hook: ...` — one sentence shown in the collapsed feed card. If absent, the
-  first sentence of the first key point is used.
-- `## Key points` — the expanded post. Use 3–6 short bullets.
-- `## Cards` — the flash cards reviewed in action potentials. Each card is a
-  `### <concept>` heading followed by its explanation (1–3 sentences, under
-  ~600 characters; blank lines separate paragraphs). The reader sees the
-  concept, recalls, reveals the explanation, and rates their recall Forgot /
-  Hard / Medium / Easy. Write 3–6 cards per idea; one concept per card, phrased
-  so the front alone prompts recall. An optional `Highlight: <id>` line marks a
-  card generated from a reader highlight (the id is the highlight's interest id
-  from the app state), and the app then shows that highlight as carded.
-- `## Quiz` — legacy multiple-choice questions. Each question starts with
-  `### Q:`; options are markdown checkboxes, exactly one `[x]`, plus one
-  `Explanation:` line. Until a note has `## Cards`, the app shows each question
-  as a card (front: the question, back: the correct answer and explanation).
-  Once `## Cards` exists the questions are no longer reviewed. An idea needs at
-  least one valid card or question.
+- `# Title` — the note's topic. Each of its cards shows it as a small label
+  above the card's concept. Falls back to the filename if absent.
+- `> Hook: ...` — one sentence summarising the note, shown when the whole note
+  is opened from a link. If absent, the first sentence of the first card is used.
+- `## Cards` — the content. **Every card is one feed post (learning mode), and
+  the same card is reviewed in action potentials (recall mode).** Each card is
+  a `### <concept>` heading followed by its explanation (1–3 sentences, under
+  ~600 characters; blank lines separate paragraphs). The concept is a
+  *specific* title for exactly one point, phrased so the front alone prompts
+  recall ("Why depth cannot resolve a tandem repeat", not "Long reads"). The
+  feed shows the concept and reveals the explanation when expanded; a review
+  shows the concept, the reader recalls, reveals, and rates Forgot / Hard /
+  Medium / Easy. Write 3–8 cards per note, in the order a reader should meet
+  them. An optional `Highlight: <id>` line marks a card generated from a reader
+  highlight (the id is the highlight's interest id from the app state), and the
+  app then shows that highlight as carded.
+- No `## Key points` and no `## Quiz`. A point worth making is a card. (The app
+  still reads a legacy `## Quiz` in a note that has no cards, showing each
+  question as a card, but never write one.)
 - `## Related` — 2 or more wikilinks to existing notes, ideally with a short
   em-dash note about the relationship.
 - `## Go deeper` — optional static prose shown behind a "Go deeper" toggle on the
@@ -130,7 +118,7 @@ is overwhelmingly likely.
   app.
 
 Any other section is ignored gracefully. Wording aliases (for example
-`## Takeaways` for key points) are configurable in `feed.config.json`.
+`## Flashcards` for cards) are configurable in `feed.config.json`.
 
 ### Wikilinks
 
@@ -143,20 +131,20 @@ Any other section is ignored gracefully. Wording aliases (for example
 
 ## Quality bar
 
-- **Atomic:** one idea per note. Split a note that covers several ideas.
+- **Bite-size:** one point per card. If an explanation needs "and also", split
+  it into two cards. A note is a topic; split it when its cards stop sharing one.
 - **Accurate:** prefer verifiable claims and cite a source.
 - **Self-contained:** explain jargon; the reader should not need another tab.
 - **Cards:** one concept per card, testing understanding, not trivia. The front
-  is a term or a short prompt; the back explains it in plain words.
-- **Questions:** test understanding, not trivia. Vary the tested angle; avoid
-  "all of the above" and joke options.
+  is a specific term or short prompt; the back explains it in plain words and
+  stands on its own, because the reader meets it alone in the feed.
 - **Links:** connect to at least two existing notes. Check the exact titles.
 - **No duplicates:** before adding, search `ideas/` for the concept.
-- **Stable ids:** do not change `id`, a card's `###` concept, or question wording
-  casually. Review state is keyed by note id plus a hash of the card concept (or
-  of the question); renaming a concept creates a new card. A card's explanation
-  and the key points can be reworded without affecting review history. The
-  reader's own card edits live in app state and are never written to the vault.
+- **Stable ids:** do not change `id` or a card's `###` concept casually. Feed
+  progress and review state are keyed by note id plus a hash of the card
+  concept; renaming a concept creates a new, unseen card. A card's explanation
+  can be reworded without affecting either. The reader's own card edits live in
+  app state and are never written to the vault.
 - **Never write secrets** or private data into the vault.
 
 ## Adding content with an LLM agent

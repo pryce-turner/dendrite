@@ -128,7 +128,8 @@ export default function FeedApp() {
     seenInFlight.current.add(id);
     setItems((previous) =>
       previous.map((item) =>
-        item.type === "idea" && item.idea.id === id ? { ...item, idea: { ...item.idea, seen: true } } : item,
+        // A card key marks that card; a note id (opening the whole note) marks all its cards.
+        item.type === "idea" && (item.idea.id === id || item.idea.noteId === id) ? { ...item, idea: { ...item.idea, seen: true } } : item,
       ),
     );
     try {
@@ -222,7 +223,7 @@ export default function FeedApp() {
         <div className="flex items-center gap-2 pb-3 pl-0.5 text-[11px] text-stone-500">
           <span className="inline-flex min-w-0 items-center gap-1.5"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]/70" /><span className="truncate">{activeDomainText || "Loading domains…"}</span></span>
           <span className="text-stone-300" aria-hidden>/</span>
-          <span className="shrink-0">Action potential every {settings?.quizEvery ?? 5} ideas</span>
+          <span className="shrink-0">Action potential every {settings?.quizEvery ?? 5} cards</span>
           <span className="ml-auto hidden items-center gap-1 sm:inline-flex"><span className="tabular-nums">{stats?.seenCount ?? 0}</span> seen</span>
         </div>
 
