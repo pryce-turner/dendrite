@@ -138,3 +138,60 @@ export function rankFeedCandidates(input: RankInput): string[] {
   }
   return result;
 }
+
+/** How many notes are in rotation at once. Wide enough to feel random, narrow
+ *  enough that the ranking still decides which notes come up first. */
+const MIX_WINDOW = 12;
+
+/** Other cards to show before a note comes up again, when there are enough. */
+const MIX_GAP = 4;
+
+export interface MixInput {
+  /** Card keys. Notes rank by first appearance, and a note's cards keep their
+   *  relative order. */
+  keys: string[];
+  noteIdOf: (key: string) => string;
+  prereqs: Record<string, string[]>;
+  rng: () => number;
+  /** Note of the card served just before these, so the seam is mixed too. */
+  previousNoteId?: string;
+}
+
+/**
+ * Shuffle cards across notes so one subject never runs back to back while
+ * another is available. A note waits for its prerequisites' cards, unless
+ * waiting would mean repeating a subject.
+ */
+export function mixCards(input: MixInput): string[] {
+  const queues = new Map<string, string[]>();
+  for (const key of input.keys) {
+    const noteId = input.noteIdOf(key);
+    const queue = queues.get(noteId);
+    if (queue) queue.push(key);
+    else queues.set(noteId, [key]);
+  }
+
+  const result: string[] = [];
+  let recent = input.previousNoteId ? [input.previousNoteId] : [];
+  let left = input.keys.length;
+  while (queues.size > 0) {
+    const ids = [...queues.keys()];
+    const ready = ids.filter((id) => !(input.prereqs[id] ?? []).some((prereq) => prereq !== id && queues.has(prereq)));
+    const notPrevious = (id: string) => id !== recent.at(-1);
+    // A note holding over half of what is left must go now or repeat later.
+    const majority = ids.filter((id) => notPrevious(id) && queues.get(id)!.length * 2 > left);
+    const pool = (
+      [majority, ready.filter((id) => !recent.includes(id)), ready.filter(notPrevious), ids.filter(notPrevious)]
+        .find((group) => group.length > 0) ?? ids
+    ).slice(0, MIX_WINDOW);
+    // Weight by cards left, so long notes don't pile up at the end.
+    let roll = input.rng() * pool.reduce((sum, id) => sum + queues.get(id)!.length, 0);
+    const pick = pool.find((id) => (roll -= queues.get(id)!.length) < 0) ?? pool[pool.length - 1];
+    const queue = queues.get(pick)!;
+    result.push(queue.shift()!);
+    if (queue.length === 0) queues.delete(pick);
+    left -= 1;
+    recent = [...recent, pick].slice(-MIX_GAP);
+  }
+  return result;
+}

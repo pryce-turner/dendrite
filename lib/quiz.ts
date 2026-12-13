@@ -10,6 +10,8 @@ export interface QuizSelectionInput {
   cards: Record<string, CardRecord>;
   now: Date;
   count: number;
+  /** Breaks ties, e.g. between cards that were never reviewed. */
+  rng?: () => number;
 }
 
 interface Decorated {
@@ -21,10 +23,12 @@ interface Decorated {
   stability: number;
   retrievability: number;
   lastSeenMs: number;
+  tie: number;
 }
 
 function decorate(input: QuizSelectionInput): Decorated[] {
   const nowMs = input.now.getTime();
+  const rng = input.rng ?? Math.random;
   return input.candidates
     .filter((candidate) => Boolean(input.seen[candidate.key] ?? input.seen[candidate.noteId]))
     .map((candidate) => {
@@ -40,6 +44,7 @@ function decorate(input: QuizSelectionInput): Decorated[] {
         stability: card?.stability ?? 0,
         retrievability: retrievability(card, input.now),
         lastSeenMs: Date.parse((input.seen[candidate.key] ?? input.seen[candidate.noteId])?.lastSeenAt ?? "1970-01-01"),
+        tie: rng(),
       };
     });
 }
@@ -48,14 +53,14 @@ function compareDue(a: Decorated, b: Decorated): number {
   if (a.dueMs !== b.dueMs) return a.dueMs - b.dueMs;
   if (a.stability !== b.stability) return a.stability - b.stability;
   if (a.retrievability !== b.retrievability) return a.retrievability - b.retrievability;
-  return a.key.localeCompare(b.key);
+  return a.tie - b.tie || a.key.localeCompare(b.key);
 }
 
 function compareFill(a: Decorated, b: Decorated): number {
   if (a.lastSeenMs !== b.lastSeenMs) return b.lastSeenMs - a.lastSeenMs;
   if (a.stability !== b.stability) return a.stability - b.stability;
   if (a.dueMs !== b.dueMs) return a.dueMs - b.dueMs;
-  return a.key.localeCompare(b.key);
+  return a.tie - b.tie || a.key.localeCompare(b.key);
 }
 
 export function selectQuizQuestions(input: QuizSelectionInput): QuizCandidate[] {

@@ -34,6 +34,9 @@ the feed, graph, reviews, or scheduling.
   **plasticity** — how well your reviews have stuck.
 - **Graph-aware ordering.** Unseen ideas adjacent to seen concepts are preferred;
   prerequisites come before dependants; configurable randomness keeps it lively.
+- **Mixed subjects.** Cards are shuffled across notes, so the feed never shows
+  two cards from one note in a row while another note is available. A note's own
+  cards keep their order.
 - **Light gamification.** XP, levels, and a daily streak in a slim header.
 - **Read-only vault.** Notes added by an LLM agent or by hand appear without a
   restart via mtime re-indexing. `npm run vault:lint` validates the vault so an

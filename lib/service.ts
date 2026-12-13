@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir, loadConfig } from "./config";
-import { filterFeedCandidates, planFeedPage, rankFeedCandidates } from "./feed";
+import { filterFeedCandidates, mixCards, planFeedPage, rankFeedCandidates } from "./feed";
 import { applyStreakActivity, displayStreak, levelForXp, noteIdOfKey, weakestSeenNotes } from "./gamification";
 import { applyEdit, reviewItemsForNote, type ReviewItem } from "./cards";
 import { selectQuizQuestions } from "./quiz";
@@ -62,8 +62,27 @@ export function noteSeen(state: AppState, noteId: string): boolean {
   return Object.keys(state.seen).some((key) => key.startsWith(prefix));
 }
 
-/** The feed serves cards. Notes are ranked (prereqs, graph neighbours), then
- *  each note contributes its cards in vault order. */
+/** Bump to re-mix the unserved part of every stored order on next load. */
+const ORDER_VERSION = "mix1";
+
+function orderSignature(vault: VaultIndex): string {
+  return `${ORDER_VERSION}:${vault.signature}`;
+}
+
+/** Already seen cards first (the planner skips them), then the rest mixed. */
+function mixUnseen(keys: string[], state: AppState, vault: VaultIndex, seed: string, previousKey?: string): string[] {
+  const mixed = mixCards({
+    keys: keys.filter((key) => !state.seen[key]),
+    noteIdOf: noteIdOfKey,
+    prereqs: vault.graph.prereqs,
+    rng: createRng(`${seed}:mix`),
+    previousNoteId: previousKey ? noteIdOfKey(previousKey) : undefined,
+  });
+  return [...keys.filter((key) => state.seen[key]), ...mixed];
+}
+
+/** Card keys by note rank (prereqs, graph neighbours), each note's in vault
+ *  order. Pass through `mixUnseen` before serving. */
 function rankIds(candidates: ParsedNote[], state: AppState, vault: VaultIndex, seed: string): string[] {
   const noteIds = rankFeedCandidates({
     candidates,
@@ -139,7 +158,8 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
   const candidates = activeFeedCandidates(state, vault);
 
   if (feed.domainsSignature !== activeKey) {
-    feed.order = rankIds(candidates, state, vault, `${state.createdAt}:${activeKey}:${vault.signature}`);
+    const seed = `${state.createdAt}:${activeKey}:${vault.signature}`;
+    feed.order = mixUnseen(rankIds(candidates, state, vault, seed), state, vault, seed);
     feed.cursor = 0;
     feed.resurface = [];
     if (!state.quiz.pending) {
@@ -147,11 +167,11 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
       feed.batch = [];
     }
     feed.domainsSignature = activeKey;
-    feed.vaultSignature = vault.signature;
+    feed.vaultSignature = orderSignature(vault);
     return true;
   }
 
-  if (feed.vaultSignature !== vault.signature) {
+  if (feed.vaultSignature !== orderSignature(vault)) {
     const validIds = new Set(candidates.flatMap((note) => reviewItemsForNote(note).map((item) => item.key)));
     const filtered: string[] = [];
     let removedBeforeCursor = 0;
@@ -163,9 +183,13 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
     const inOrder = new Set(filtered);
     const isNew = (key: string) => !inOrder.has(key) && !state.seen[key];
     const additions = candidates.filter((note) => reviewItemsForNote(note).some((item) => isNew(item.key)));
-    const ranked = rankIds(additions, state, vault, `${state.createdAt}:${activeKey}:${vault.signature}:${filtered.length}`).filter(isNew);
-    feed.order = [...filtered, ...ranked];
-    feed.vaultSignature = vault.signature;
+    const seed = `${state.createdAt}:${activeKey}:${vault.signature}:${filtered.length}`;
+    const ranked = rankIds(additions, state, vault, seed).filter(isNew);
+    // Re-mix everything not served yet, so a new note doesn't land as a block.
+    const served = filtered.slice(0, feed.cursor);
+    const upcoming = [...filtered.slice(feed.cursor), ...ranked];
+    feed.order = [...served, ...mixUnseen(upcoming, state, vault, seed, served.at(-1))];
+    feed.vaultSignature = orderSignature(vault);
     return true;
   }
 
@@ -183,6 +207,7 @@ function ensureFeedOrder(state: AppState, vault: VaultIndex): boolean {
     !state.quiz.pending &&
     feed.order.some((id) => !state.seen[id])
   ) {
+    feed.order = mixUnseen(feed.order, state, vault, `${state.createdAt}:${Object.keys(state.seen).length}`, feed.order.at(-1));
     feed.cursor = 0;
     return true;
   }
@@ -705,7 +730,12 @@ export async function resurfaceWeakest(limit = 5): Promise<{ resurfaced: FeedRel
   return updateState(config, (draft) => {
     migrateNoteLevelState(draft, vault);
     const weakest = weakestIdeas(draft, vault, Math.max(1, Math.min(20, limit)));
-    draft.feed.resurface = weakest.flatMap((idea) => (vault.byId[idea.id] ? reviewItemsForNote(vault.byId[idea.id]).map((item) => item.key) : []));
+    draft.feed.resurface = mixCards({
+      keys: weakest.flatMap((idea) => (vault.byId[idea.id] ? reviewItemsForNote(vault.byId[idea.id]).map((item) => item.key) : [])),
+      noteIdOf: noteIdOfKey,
+      prereqs: vault.graph.prereqs,
+      rng: Math.random,
+    });
     if (!draft.quiz.pending) {
       draft.feed.servedSinceQuiz = 0;
       draft.feed.batch = [];

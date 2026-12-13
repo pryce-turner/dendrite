@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterFeedCandidates, planFeedPage, rankFeedCandidates } from "../lib/feed";
+import { filterFeedCandidates, mixCards, planFeedPage, rankFeedCandidates } from "../lib/feed";
 import { selectQuizQuestions } from "../lib/quiz";
 import { questionCardKey } from "../lib/scheduler";
 import { createRng } from "../lib/utils";
@@ -59,6 +59,33 @@ describe("domain filtering and ordering", () => {
   });
 });
 
+describe("card mixing", () => {
+  const noteIdOf = (key: string) => key.split("::")[0];
+  const cards = (noteId: string, count: number) => Array.from({ length: count }, (_, i) => `${noteId}::${i}`);
+
+  it("never repeats a note back to back and keeps each note's card order", () => {
+    const keys = Array.from({ length: 30 }, (_, i) => cards(`n${i}`, 3 + (i % 6))).flat();
+    for (let seed = 0; seed < 50; seed++) {
+      const mixed = mixCards({ keys, noteIdOf, prereqs: {}, rng: createRng(seed), previousNoteId: "n0" });
+      expect([...mixed].sort()).toEqual([...keys].sort());
+      const notes = ["n0", ...mixed.map(noteIdOf)];
+      expect(notes.some((id, i) => i > 0 && id === notes[i - 1])).toBe(false);
+      expect(mixed.filter((key) => noteIdOf(key) === "n5")).toEqual(cards("n5", 8));
+    }
+  });
+
+  it("holds a note back until its prerequisite's cards are out", () => {
+    const keys = ["a", "b", "c", "d"].flatMap((id) => cards(id, 2));
+    const mixed = mixCards({ keys, noteIdOf, prereqs: { a: ["b"] }, rng: createRng(1) });
+    expect(mixed.indexOf("a::0")).toBeGreaterThan(mixed.indexOf("b::0"));
+  });
+
+  it("still serves everything when only one note is left or prereqs form a cycle", () => {
+    expect(mixCards({ keys: cards("a", 3), noteIdOf, prereqs: {}, rng: createRng(1) })).toEqual(cards("a", 3));
+    expect(mixCards({ keys: [...cards("a", 2), ...cards("b", 2)], noteIdOf, prereqs: { a: ["b"], b: ["a"] }, rng: createRng(1) })).toHaveLength(4);
+  });
+});
+
 describe("quiz selection", () => {
   const candidate = (noteId: string, question = makeQuestion({ prompt: noteId, hash: noteId })) => ({
     key: questionCardKey(noteId, question.hash),
@@ -90,6 +117,19 @@ describe("quiz selection", () => {
       count: 3,
     });
     expect(result.map((item) => item.noteId)).toEqual(["b", "a", "c"]);
+  });
+
+  it("draws never-reviewed cards at random instead of alphabetically", () => {
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    const picks = new Set(Array.from({ length: 40 }, (_, seed) => selectQuizQuestions({
+      candidates: ids.map((id) => candidate(id)),
+      seen: Object.fromEntries(ids.map((id) => [id, makeSeen()])),
+      cards: {},
+      now,
+      count: 1,
+      rng: createRng(seed),
+    })[0].noteId));
+    expect(picks.size).toBeGreaterThan(3);
   });
 
   it("returns fewer than requested when fewer are eligible", () => {
