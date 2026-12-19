@@ -146,23 +146,37 @@ const MIX_WINDOW = 12;
 /** Other cards to show before a note comes up again, when there are enough. */
 const MIX_GAP = 4;
 
+/** Longest run of one domain while another still has cards. */
+const DOMAIN_RUN = 2;
+
 export interface MixInput {
   /** Card keys. Notes rank by first appearance, and a note's cards keep their
    *  relative order. */
   keys: string[];
   noteIdOf: (key: string) => string;
+  /** Domain of a note. Domains are interleaved; omit it to mix notes only. */
+  domainOf?: (noteId: string) => string;
   prereqs: Record<string, string[]>;
   rng: () => number;
   /** Note of the card served just before these, so the seam is mixed too. */
   previousNoteId?: string;
 }
 
+/** Weighted by cards left, so long queues don't pile up at the end. */
+function pickWeighted<T>(pool: T[], weight: (item: T) => number, rng: () => number): T {
+  let roll = rng() * pool.reduce((sum, item) => sum + weight(item), 0);
+  return pool.find((item) => (roll -= weight(item)) < 0) ?? pool[pool.length - 1];
+}
+
 /**
- * Shuffle cards across notes so one subject never runs back to back while
- * another is available. A note waits for its prerequisites' cards, unless
+ * Shuffle cards across domains and notes. Domains take turns, in proportion to
+ * the cards each has left, and none runs more than DOMAIN_RUN cards while
+ * another is waiting. Inside a domain one note never runs back to back while
+ * another is available, and a note waits for its prerequisites' cards, unless
  * waiting would mean repeating a subject.
  */
 export function mixCards(input: MixInput): string[] {
+  const domainOf = input.domainOf ?? (() => "");
   const queues = new Map<string, string[]>();
   for (const key of input.keys) {
     const noteId = input.noteIdOf(key);
@@ -173,25 +187,40 @@ export function mixCards(input: MixInput): string[] {
 
   const result: string[] = [];
   let recent = input.previousNoteId ? [input.previousNoteId] : [];
-  let left = input.keys.length;
+  let lastDomain = input.previousNoteId ? domainOf(input.previousNoteId) : undefined;
+  let domainRun = input.previousNoteId ? 1 : 0;
   while (queues.size > 0) {
-    const ids = [...queues.keys()];
-    const ready = ids.filter((id) => !(input.prereqs[id] ?? []).some((prereq) => prereq !== id && queues.has(prereq)));
     const notPrevious = (id: string) => id !== recent.at(-1);
-    // A note holding over half of what is left must go now or repeat later.
+    const byDomain = new Map<string, { ids: string[]; left: number }>();
+    for (const [id, queue] of queues) {
+      const domain = domainOf(id);
+      const entry = byDomain.get(domain) ?? { ids: [], left: 0 };
+      entry.ids.push(id);
+      entry.left += queue.length;
+      byDomain.set(domain, entry);
+    }
+    const domains = [...byDomain.keys()];
+    // Skip a domain whose only note was just served, or that has had its run.
+    const open = domains.filter(
+      (domain) => byDomain.get(domain)!.ids.some(notPrevious) && !(domain === lastDomain && domainRun >= DOMAIN_RUN),
+    );
+    const domain = pickWeighted(open.length > 0 ? open : domains, (d) => byDomain.get(d)!.left, input.rng);
+    const { ids, left } = byDomain.get(domain)!;
+
+    const ready = ids.filter((id) => !(input.prereqs[id] ?? []).some((prereq) => prereq !== id && queues.has(prereq)));
+    // A note holding over half of what its domain has left must go now or repeat later.
     const majority = ids.filter((id) => notPrevious(id) && queues.get(id)!.length * 2 > left);
     const pool = (
       [majority, ready.filter((id) => !recent.includes(id)), ready.filter(notPrevious), ids.filter(notPrevious)]
         .find((group) => group.length > 0) ?? ids
     ).slice(0, MIX_WINDOW);
-    // Weight by cards left, so long notes don't pile up at the end.
-    let roll = input.rng() * pool.reduce((sum, id) => sum + queues.get(id)!.length, 0);
-    const pick = pool.find((id) => (roll -= queues.get(id)!.length) < 0) ?? pool[pool.length - 1];
+    const pick = pickWeighted(pool, (id) => queues.get(id)!.length, input.rng);
     const queue = queues.get(pick)!;
     result.push(queue.shift()!);
     if (queue.length === 0) queues.delete(pick);
-    left -= 1;
     recent = [...recent, pick].slice(-MIX_GAP);
+    domainRun = domain === lastDomain ? domainRun + 1 : 1;
+    lastDomain = domain;
   }
   return result;
 }

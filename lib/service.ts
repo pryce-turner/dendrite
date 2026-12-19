@@ -63,7 +63,7 @@ export function noteSeen(state: AppState, noteId: string): boolean {
 }
 
 /** Bump to re-mix the unserved part of every stored order on next load. */
-const ORDER_VERSION = "mix1";
+const ORDER_VERSION = "mix2";
 
 function orderSignature(vault: VaultIndex): string {
   return `${ORDER_VERSION}:${vault.signature}`;
@@ -74,6 +74,7 @@ function mixUnseen(keys: string[], state: AppState, vault: VaultIndex, seed: str
   const mixed = mixCards({
     keys: keys.filter((key) => !state.seen[key]),
     noteIdOf: noteIdOfKey,
+    domainOf: (noteId) => vault.byId[noteId]?.domain ?? "",
     prereqs: vault.graph.prereqs,
     rng: createRng(`${seed}:mix`),
     previousNoteId: previousKey ? noteIdOfKey(previousKey) : undefined,

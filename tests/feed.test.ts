@@ -74,6 +74,30 @@ describe("card mixing", () => {
     }
   });
 
+  it("interleaves domains in proportion and never runs one past two cards while another waits", () => {
+    const domainOf = (noteId: string) => (noteId.startsWith("a") ? "alpha" : "beta");
+    // Ranked so every alpha note comes first, as a graph ranking would do.
+    const keys = [
+      ...Array.from({ length: 20 }, (_, i) => cards(`a${i}`, 6)).flat(),
+      ...Array.from({ length: 15 }, (_, i) => cards(`b${i}`, 5)).flat(),
+    ];
+    for (let seed = 0; seed < 50; seed++) {
+      const mixed = mixCards({ keys, noteIdOf, domainOf, prereqs: {}, rng: createRng(seed), previousNoteId: "a0" });
+      expect([...mixed].sort()).toEqual([...keys].sort());
+      const domains = ["alpha", ...mixed.map((key) => domainOf(noteIdOf(key)))];
+      domains.forEach((domain, i) => {
+        if (i < 3 || domain !== domains[i - 1] || domain !== domains[i - 2]) return;
+        // A third in a row is only allowed once the other domain has run out.
+        expect(domains.slice(i).includes(domain === "alpha" ? "beta" : "alpha")).toBe(false);
+      });
+      const notes = ["a0", ...mixed.map(noteIdOf)];
+      expect(notes.some((id, i) => i > 0 && id === notes[i - 1])).toBe(false);
+      // Both domains are well represented early, despite alpha ranking first.
+      const firstFifty = mixed.slice(0, 50).filter((key) => key.startsWith("b")).length;
+      expect(firstFifty).toBeGreaterThan(12);
+    }
+  });
+
   it("holds a note back until its prerequisite's cards are out", () => {
     const keys = ["a", "b", "c", "d"].flatMap((id) => cards(id, 2));
     const mixed = mixCards({ keys, noteIdOf, prereqs: { a: ["b"] }, rng: createRng(1) });
